@@ -53,3 +53,11 @@ export function heartbeat(path: string, s: ShiftState, now: Date): ShiftState   
 - shift: new shift fields; resume of an unfinished shift appends a crash record with the old heartbeat and keeps the same id and date; finished or expired shift starts a new id; **a shift started at local 23:30 keeps its `date` when resumed after midnight**; `heartbeat` persists.
 
 Finish when lint, typecheck and tests all pass. Do not commit.
+
+## 6. CI hardening (security review finding on `.github/workflows/ci.yml`)
+- Pin every action to a full commit SHA with the tag as a comment:
+  `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1`,
+  `actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0`,
+  `SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0`.
+- Add a workflow-level `permissions:` block with `contents: read` and `pull-requests: read`.
+- Add `.github/dependabot.yml` updating `github-actions` weekly and `npm` weekly.
