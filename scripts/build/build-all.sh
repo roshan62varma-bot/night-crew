@@ -23,7 +23,7 @@ rate_wait() {
   return 0
 }
 
-for brief in docs/tirion-briefs/0[1-9]-*.md; do
+for brief in docs/tirion-briefs/0[1-9]-*.md docs/tirion-briefs/09z-*.md; do
   name=$(basename "$brief" .md)
   grep -q "^DONE $name" BUILD_STATUS.md 2>/dev/null && continue
   status "START $name"
