@@ -8,7 +8,8 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
       reportsDirectory: 'coverage',
       include: ['src/**'],
-      exclude: ['src/index.ts']
+      exclude: ['src/index.ts'],
+      thresholds: { statements: 85, branches: 85, functions: 85, lines: 85 }
     }
   }
 });

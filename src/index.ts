@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
 
 function main(): void {
@@ -7,6 +8,6 @@ function main(): void {
   console.log('night-crew ready');
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   main();
 }

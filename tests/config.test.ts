@@ -63,6 +63,36 @@ describe('config', () => {
     }
   });
 
+  it('does not require GITHUB_MODELS_TOKEN and applies model/tirion defaults', () => {
+    const config = loadConfig({ ...REQUIRED_VARS }, '/r');
+    expect(config.model).toEqual({
+      id: 'qwen2.5-coder:7b',
+      baseUrl: 'http://localhost:11434/v1',
+      token: 'ollama',
+    });
+    expect(config.tirion).toEqual({
+      bin: 'tirion',
+      model: 'gpt-4.1',
+      fallbackProfile: 'ollama',
+      fallbackModel: 'qwen2.5-coder:7b',
+    });
+  });
+
+  it('honours model and tirion overrides', () => {
+    const config = loadConfig({
+      ...REQUIRED_VARS,
+      OMEGA_MODEL: 'm',
+      OMEGA_MODEL_BASE_URL: 'http://h/v1',
+      OMEGA_MODEL_API_KEY: 'k',
+      TIRION_BIN: 'tb',
+      TIRION_MODEL: 'tm',
+      TIRION_FALLBACK_PROFILE: 'fp',
+      TIRION_FALLBACK_MODEL: 'fm',
+    }, '/r');
+    expect(config.model).toEqual({ id: 'm', baseUrl: 'http://h/v1', token: 'k' });
+    expect(config.tirion).toEqual({ bin: 'tb', model: 'tm', fallbackProfile: 'fp', fallbackModel: 'fm' });
+  });
+
   it('accepts fractional SHIFT_HOURS', () => {
     const env = { ...REQUIRED_VARS, SHIFT_HOURS: '0.05' };
     const config = loadConfig(env, '/r');

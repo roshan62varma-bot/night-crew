@@ -51,4 +51,61 @@ describe('log', () => {
     expect(last.issue).toBe('ISSUE1');
     expect(last.detail!.step).toBe('done');
   });
+
+  it('prints object and array detail as JSON, not [object Object]', () => {
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: runsDir(), shiftId: shift, shiftDate: date, now, echo });
+    logger.log({
+      agent,
+      event: 'e',
+      issue: 'I1',
+      step: 's1',
+      detail: { obj: { a: 1 }, arr: [1, 2], s: 'str', n: 3, nil: null },
+    });
+    const line = echo.mock.calls[0]![0] as string;
+    expect(line).toContain('obj={"a":1}');
+    expect(line).toContain('arr=[1,2]');
+    expect(line).toContain('s=str');
+    expect(line).toContain('n=3');
+    expect(line).toContain('nil=null');
+    expect(line).toContain('· I1 · s1');
+    expect(line).not.toContain('[object Object]');
+  });
+
+  it('merges handoff detail with from/to', () => {
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: runsDir(), shiftId: shift, shiftDate: date, now, echo });
+    logger.handoff('scout', 'triage', 'I2', { extra: { k: 'v' } });
+    const line = echo.mock.calls[0]![0] as string;
+    expect(line).toContain('from=scout');
+    expect(line).toContain('to=triage');
+    expect(line).toContain('extra={"k":"v"}');
+  });
+
+  it('handoff works without detail', () => {
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: runsDir(), shiftId: shift, shiftDate: date, now, echo });
+    logger.handoff('scout', 'triage', 'I3');
+    expect(echo.mock.calls[0]![0]).toContain('from=scout, to=triage');
+  });
+
+  it('exposes dir and does not call console.log when echo is injected', () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const dir = runsDir();
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: dir, shiftId: shift, shiftDate: date, now, echo });
+    logger.log({ agent, event: 'quiet' });
+    expect(logger.dir).toBe(path.join(dir, date));
+    expect(echo).toHaveBeenCalledTimes(1);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('defaults echo to console.log', () => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const logger = createLogger({ runsDir: runsDir(), shiftId: shift, shiftDate: date, now });
+    logger.log({ agent, event: 'loud' });
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
 });
