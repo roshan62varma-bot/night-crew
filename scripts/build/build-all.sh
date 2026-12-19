@@ -9,7 +9,8 @@ status() { printf '%s  %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" | tee -a BUILD_
 # If the newest Tirion run hit a 429, sleep until its retry-after has passed (+2 min). Returns 0 if it waited.
 rate_wait() {
   local err t h m s secs
-  err=$(ls -t .tirion-runs/*.err 2>/dev/null | head -1)
+  # only errors written by THIS attempt count (newer than the marker), never stale ones
+  err=$(find .tirion-runs -maxdepth 1 -name '*.err' -newer .tirion-runs/.attempt-marker 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)
   [ -n "$err" ] || return 1
   grep -q "429 Too Many Requests" "$err" || return 1
   t=$(grep -oE "retry after [0-9hms ]+" "$err" | head -1)
@@ -29,12 +30,13 @@ for brief in docs/tirion-briefs/0[1-9]-*.md; do
   attempt=0
   while :; do
     attempt=$((attempt+1))
+    touch .tirion-runs/.attempt-marker; sleep 1
     skip=0; [ "$name" = "01-scaffold-config-log" ] && [ "$attempt" = 1 ] && skip=1
     if SKIP_FIRST=$skip scripts/build/tirion-loop.sh "$brief" 6; then
+      echo "DONE $name" >> BUILD_STATUS.md   # recorded inside the commit so a revert can never lose it
       git add -A
       git commit -q -m "feat: ${name#??-} (built by Tirion from $brief)" -m "Co-Authored-By: Tirion <noreply@tirioncode.com>"
       git push -q origin HEAD:main || status "push failed for $name (will retry with next commit)"
-      echo "DONE $name" >> BUILD_STATUS.md
       status "GREEN + committed $name"
       break
     fi

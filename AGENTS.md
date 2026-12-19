@@ -24,3 +24,4 @@ Omega API facts (verified): `docs/omega-api-notes.md`. Read it before touching O
 - Do not edit `docs/`, `.env`, `AGENTS.md` unless the task says so.
 - Do not weaken lint rules, tsconfig strictness, coverage settings or the SonarQube configuration to make checks pass.
 - Do not add dependencies beyond the ones a task names.
+- Never run `git checkout`, `git restore`, `git reset`, `git stash`, `git clean` or `git commit`: the build driver owns git. Never edit `scripts/build/` or `BUILD_STATUS.md`.
