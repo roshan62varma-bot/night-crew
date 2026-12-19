@@ -64,3 +64,6 @@ export function describeResume(ck: AgentWorkflowCheckpoint): { nextStep: string;
 - `describeResume` and `pendingCheckpoints` unit tests.
 
 Finish when lint, typecheck and tests pass. Do not commit.
+
+## Review fix from brief 05 (do this FIRST: it makes the SonarQube quality gate on `main` fail)
+- `src/ops/exec.ts`, SonarQube S4036 (vulnerability): `taskkill` is started by bare name and resolved through `PATH`. Start it by absolute path: `path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')`. Do not suppress the rule (no NOSONAR). The existing timeout test must still prove the process is killed.
