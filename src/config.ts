@@ -3,27 +3,50 @@ import path from 'node:path';
 export interface Config {
   sonar: { token: string; org: string; projectKey: string; baseUrl: string };
   target: { repo: string; dir: string; defaultBranch: string; setupCommand: string; testCommand: string };
-  limits: { shiftHours: number; fixesPerShift: number; tirionTimeoutSec: number; cooldownSec: number; maxFiles: number; maxChangedLines: number; llmCallsPerShift: number; gateTimeoutMin: number };
+  limits: {
+    shiftHours: number;
+    fixesPerShift: number;
+    tirionTimeoutSec: number;
+    cooldownSec: number;
+    maxFiles: number;
+    maxChangedLines: number;
+    llmCallsPerShift: number;
+    gateTimeoutMin: number;
+  };
   model: { id: string; baseUrl: string; token: string };
-  tirion: { bin: string; model: string };
+  tirion: {
+    bin: string;
+    model: string;
+    fallbackProfile: string;
+    fallbackModel: string;
+  };
   paths: { root: string; state: string; runs: string; reports: string; work: string };
 }
 
 export class ConfigError extends Error {}
 
 const REQUIRED_VARS = [
-  'SONAR_TOKEN', 'SONAR_ORG', 'SONAR_PROJECT_KEY',
-  'TARGET_REPO', 'TARGET_DIR', 'GITHUB_MODELS_TOKEN'] as const;
+  'SONAR_TOKEN',
+  'SONAR_ORG',
+  'SONAR_PROJECT_KEY',
+  'TARGET_REPO',
+  'TARGET_DIR'
+] as const;
 
 const DEFAULT_STRINGS: Record<string, string> = {
   SONAR_BASE_URL: 'https://sonarcloud.io',
   TARGET_DEFAULT_BRANCH: 'master',
   TARGET_SETUP_COMMAND: '',
   TARGET_TEST_COMMAND: 'npm test',
-  OMEGA_MODEL: 'openai/gpt-4.1-mini',
-  OMEGA_MODEL_BASE_URL: 'https://models.github.ai/inference',
+
+  OMEGA_MODEL: 'qwen2.5-coder:7b',
+  OMEGA_MODEL_BASE_URL: 'http://localhost:11434/v1',
+  OMEGA_MODEL_API_KEY: 'ollama',
+
   TIRION_BIN: 'tirion',
   TIRION_MODEL: 'gpt-4.1',
+  TIRION_FALLBACK_PROFILE: 'ollama',
+  TIRION_FALLBACK_MODEL: 'qwen2.5-coder:7b'
 };
 
 const DEFAULT_NUMBERS: Record<string, number> = {
@@ -89,11 +112,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, root: string = 
     model: {
       id: getEnvVar(env, 'OMEGA_MODEL'),
       baseUrl: getEnvVar(env, 'OMEGA_MODEL_BASE_URL'),
-      token: env.GITHUB_MODELS_TOKEN!,
+      token: getEnvVar(env, 'OMEGA_MODEL_API_KEY'),
     },
     tirion: {
       bin: getEnvVar(env, 'TIRION_BIN'),
       model: getEnvVar(env, 'TIRION_MODEL'),
+      fallbackProfile: getEnvVar(env, 'TIRION_FALLBACK_PROFILE'),
+      fallbackModel: getEnvVar(env, 'TIRION_FALLBACK_MODEL'),
     },
     paths: {
       root,

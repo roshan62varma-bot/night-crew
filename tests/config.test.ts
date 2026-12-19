@@ -8,7 +8,6 @@ const REQUIRED_VARS = {
   SONAR_PROJECT_KEY: 'proj',
   TARGET_REPO: 'owner/repo',
   TARGET_DIR: '/x',
-  GITHUB_MODELS_TOKEN: 'tok',
 };
 
 describe('config', () => {
