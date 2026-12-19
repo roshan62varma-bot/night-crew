@@ -4,7 +4,8 @@
 # brief names exists, and (3) lint + typecheck + tests pass. Exit 3 = rate limited (driver waits).
 set -u
 brief="$1"; max="${2:-6}"; name=$(basename "$brief" .md); here="$(dirname "$0")"
-rate_limited() { grep -qE "429 Too Many Requests|rate limit|usage limit" "$1" 2>/dev/null; }
+# only the final error line counts: briefs and code may legitimately mention rate limits
+rate_limited() { grep -E "^error:" "$1" 2>/dev/null | grep -qiE "429 Too Many Requests|rate limit|usage limit|limit reached"; }
 
 if [ "${SKIP_FIRST:-0}" != 1 ]; then
   ok=0
