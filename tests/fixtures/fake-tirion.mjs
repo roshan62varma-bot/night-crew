@@ -40,6 +40,8 @@ switch (mode) {
     process.exitCode = 1;
     break;
   case 'hang':
+    // A run killed mid-edit leaves a partial change behind.
+    fs.appendFileSync(targetFile(), '// partial edit\n');
     setInterval(() => {}, 1000);
     break;
   default:

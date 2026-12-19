@@ -23,9 +23,14 @@ function renameWithRetry(from: string, to: string): void {
 }
 
 export function writeJsonAtomic(filePath: string, data: unknown): void {
+  writeTextAtomic(filePath, `${JSON.stringify(data, null, 2)}\n`);
+}
+
+/** Writes `<file>.tmp`, then renames it over the target. */
+export function writeTextAtomic(filePath: string, text: string): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify(data, null, 2)}\n`);
+  fs.writeFileSync(tmp, text);
   try {
     renameWithRetry(tmp, filePath);
   } catch (err) {

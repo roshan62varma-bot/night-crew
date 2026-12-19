@@ -1,4 +1,5 @@
 import { spawn, type SpawnOptions } from 'node:child_process';
+import path from 'node:path';
 
 export interface ExecResult {
   code: number;
@@ -11,10 +12,15 @@ export type ExecOptions = { cwd?: string; timeoutMs?: number; env?: NodeJS.Proce
 
 export type Exec = (cmd: string, args: string[], opts?: ExecOptions) => Promise<ExecResult>;
 
+/** Absolute path of taskkill.exe, so the kill never depends on PATH lookup. */
+export function taskkillPath(env: NodeJS.ProcessEnv = process.env): string {
+  return path.win32.join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');
+}
+
 function killTree(pid: number | undefined, kill: () => void): void {
   if (process.platform === 'win32' && pid !== undefined) {
     try {
-      const killer = spawn('taskkill', ['/F', '/T', '/PID', String(pid)], {
+      const killer = spawn(taskkillPath(), ['/F', '/T', '/PID', String(pid)], {
         shell: false,
         windowsHide: true,
         stdio: 'ignore'

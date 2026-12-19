@@ -12,7 +12,8 @@ import {
   findNightcrewCommit,
   prepareWorktree,
   pushBranch,
-  removeWorktree
+  removeWorktree,
+  resetWorktree
 } from '../src/ops/git.js';
 
 const git = async (cwd: string, ...args: string[]): Promise<string> =>
@@ -243,6 +244,38 @@ describe.skipIf(!gitReady)('ops/git (real git)', () => {
     expect(await git(wt, 'rev-parse', 'HEAD')).toBe(sha);
     expect(await findNightcrewCommit(realExec, wt, 'K-13', 'main')).toBe(sha);
   }, 60_000);
+
+  it.skipIf(!canJunction)('resetWorktree drops dirty and untracked files but keeps the node_modules junction', async () => {
+    const nm = path.join(root, 'shared_modules');
+    fs.mkdirSync(nm);
+    fs.writeFileSync(path.join(nm, 'marker.txt'), 'm');
+    const wt = await prepareWorktree(realExec, {
+      repoDir,
+      workDir,
+      key: 'K-14',
+      base: 'main',
+      nodeModulesFrom: nm
+    });
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'partial edit\n');
+    fs.mkdirSync(path.join(wt, 'newdir'));
+    fs.writeFileSync(path.join(wt, 'newdir', 'u.txt'), 'u\n');
+    fs.writeFileSync(path.join(wt, 'untracked.txt'), 'u\n');
+    fs.writeFileSync(path.join(wt, '.nightcrew-task.md'), 'task');
+    expect((await changedFiles(realExec, wt)).length).toBeGreaterThan(0);
+    await resetWorktree(realExec, wt);
+    expect(await changedFiles(realExec, wt)).toEqual([]);
+    expect(fs.readFileSync(path.join(wt, 'a.txt'), 'utf8').trim()).toBe('one');
+    expect(fs.existsSync(path.join(wt, 'untracked.txt'))).toBe(false);
+    expect(fs.existsSync(path.join(wt, 'newdir'))).toBe(false);
+    expect(fs.existsSync(path.join(wt, '.nightcrew-task.md'))).toBe(true);
+    expect(fs.lstatSync(path.join(wt, 'node_modules')).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(wt, 'node_modules', 'marker.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(nm, 'marker.txt'))).toBe(true);
+  });
+
+  it('resetWorktree throws ExecError outside a git worktree', async () => {
+    await expect(resetWorktree(realExec, path.join(root, 'not-a-repo'))).rejects.toBeInstanceOf(ExecError);
+  });
 
   it('pushBranch throws ExecError when the push fails', async () => {
     const wt = await prepareWorktree(realExec, { repoDir, workDir, key: 'K-12', base: 'main' });

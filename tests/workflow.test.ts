@@ -298,6 +298,41 @@ describe.skipIf(!gitReady || !canJunction)('issue workflow', () => {
     expect(await git(repoDir, 'rev-parse', `origin/${branchFor('AX1')}`)).toBe(sha);
   });
 
+  it('a resumed fix step discards half-finished edits so the commit holds only the new fix', async () => {
+    const env = makeEnv();
+    let crashed = false;
+    const hooks: WorkflowHooks = {
+      afterCheckpoint: (ck) => {
+        if (!crashed && ck.completedNodeIds.includes('prepare_worktree')) {
+          crashed = true;
+          throw new Error('simulated crash');
+        }
+      },
+    };
+    await expect(runIssue(env.deps, env.issue, hooks)).rejects.toThrow();
+    const worktree = path.join(env.workDir, 'AX1');
+    fs.writeFileSync(path.join(worktree, 'src', 'x.ts'), '// partial edit\n');
+    fs.writeFileSync(path.join(worktree, 'partial.txt'), 'half done\n');
+    const [saved] = pendingCheckpoints(env.checkpointDir);
+
+    const outcome = await resumeIssue(env.deps, saved!);
+    expect(outcome.status).toBe('merged');
+    expect(env.fixer).toHaveBeenCalledTimes(1);
+    const discarded = env.events.find((e) => e.event === 'partial_fix_discarded');
+    expect(discarded?.detail?.files).toEqual(expect.arrayContaining(['src/x.ts', 'partial.txt']));
+    const branch = `origin/${branchFor('AX1')}`;
+    expect(await git(repoDir, 'diff', '--name-only', 'origin/main', branch)).toBe('src/x.ts');
+    const content = await git(repoDir, 'show', `${branch}:src/x.ts`);
+    expect(content).toBe('const n = Number.parseInt("1", 10);');
+    expect(content).not.toContain('partial edit');
+  });
+
+  it('a clean worktree logs no partial_fix_discarded event', async () => {
+    const env = makeEnv();
+    await runIssue(env.deps, env.issue);
+    expect(env.events.some((e) => e.event === 'partial_fix_discarded')).toBe(false);
+  });
+
   it('builds a resumed worktree from the pushed branch', async () => {
     const env = makeEnv();
     let crashed = false;

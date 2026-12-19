@@ -168,6 +168,9 @@ function verify(o, killedStep, firstShiftId) {
   check(failures, gh.created === 1, `${gh.created} PRs were created, expected 1`);
   const status = readJson(path.join(o.root, 'state', 'ledger.json'), {}).entries?.[ISSUE_KEY]?.status;
   check(failures, status === 'merged', `ledger status is ${status}, expected merged`);
+  const pushed = git(o.tmp, '--git-dir', path.join(o.tmp, 'origin.git'), 'show', `nightcrew/${ISSUE_KEY}:src/math.js`);
+  check(failures, !pushed.includes('// partial edit'), 'the merged commit contains the partial edit');
+  check(failures, pushed.includes('// fixed by fake tirion'), 'the merged commit lacks the new fix');
   return failures;
 }
 

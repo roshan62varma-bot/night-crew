@@ -367,11 +367,13 @@ describe('runShift', () => {
     });
   });
 
-  it('leaves orphans of a brand-new shift alone', async () => {
+  it('defers orphans left over from an expired shift when a brand-new shift opens', async () => {
     const h = makeHarness({ hours: 0.1 });
+    expect(h.opened.resumed).toBe(false);
     h.ledger.upsert({ key: 'O1', rule: 'r', file: 'f', message: 'm', status: 'in_progress', attempts: 1 });
     await h.run();
-    expect(h.ledger.get('O1')?.status).toBe('in_progress');
+    expect(h.ledger.get('O1')).toMatchObject({ status: 'deferred', reason: 'interrupted_before_checkpoint' });
+    expect(h.events.filter((e) => e.event === 'orphan_requeued').map((e) => e.issue)).toEqual(['O1']);
   });
 
   it('survives a failing resume and a failing watch', async () => {

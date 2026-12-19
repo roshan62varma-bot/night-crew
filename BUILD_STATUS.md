@@ -30,3 +30,8 @@ DONE 07-issue-workflow
 2026-12-19 09:23:39  Copilot rate limit hit; sleeping 1800s
 DONE 08-night-manager
 2026-12-19 09:38:27  08 checked by hand: Tirion's connection dropped after the code was complete; lint, typecheck, 263 tests and crash-test pass
+2026-12-19 09:39:10  START 09-morning-report
+2026-12-19 10:00:06  retry 09-morning-report (attempt 1)
+2026-12-19 10:13:15  retry 09-morning-report (attempt 2)
+DONE 09-morning-report
+2026-12-19 10:18:49  09 checked by hand: Tirion's connection kept dropping after the code was complete; lint, typecheck and 296 tests pass

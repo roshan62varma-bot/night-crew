@@ -4,12 +4,14 @@ import { verifyLocal, awaitGate } from '../agents/verifier.js';
 import { mustExec } from '../ops/exec.js';
 import {
   branchFor,
+  changedFiles,
   commitAll,
   commitTag,
   findNightcrewCommit,
   prepareWorktree,
   pushBranch,
   removeWorktree,
+  resetWorktree,
 } from '../ops/git.js';
 import { ensurePr, labelPr, mergePr } from '../ops/github.js';
 import { DONE_STATUSES, RATE_LIMITED_REASON, type IssueStatus, type LedgerEntry } from '../state/ledger.js';
@@ -132,6 +134,14 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
     }
   };
 
+  /** A killed Tirion run can leave half-finished edits; they must not end up in the new fix's commit. */
+  const discardPartialFix = async (ctx: IssueContext, worktree: string): Promise<void> => {
+    const dirty = await changedFiles(exec, worktree);
+    if (dirty.length === 0) return;
+    await resetWorktree(exec, worktree);
+    log.log({ agent: 'fixer', event: 'partial_fix_discarded', issue: ctx.issue.key, detail: { files: dirty } });
+  };
+
   const fix: StepFn = async (ctx) => {
     const worktree = requireValue(ctx.worktree, 'worktree');
     const { issue } = ctx;
@@ -141,6 +151,7 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
       log.log({ agent: 'fixer', event: 'fix_reused_commit', issue: issue.key, detail: { commit: existing } });
       next = { ...ctx, commit: existing };
     } else {
+      await discardPartialFix(ctx, worktree);
       next = await settleFix(ctx, worktree, await deps.fixer({ issue, worktree }));
     }
     if (!isTerminal(next)) log.handoff('fixer', 'verifier', issue.key);

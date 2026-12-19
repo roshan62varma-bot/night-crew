@@ -19,6 +19,9 @@ import {
   offlineLlm,
 } from './offline.js';
 import { realExec, shellExec, type Exec } from './ops/exec.js';
+import { createIssue } from './ops/github.js';
+import { collectReport, readLog } from './report/collect.js';
+import { publishReport } from './report/publish.js';
 import { SonarClient } from './sonar/client.js';
 import { Ledger } from './state/ledger.js';
 import { openShift, saveShift, type ShiftState } from './state/shift.js';
@@ -31,6 +34,7 @@ const PER_FILE_LIMIT = 2;
 const SIGNAL_EXIT_CODE = 130;
 const OFFLINE_SLEEP_CAP_MS = 500;
 const OFFLINE_GATE_POLL_MS = 10;
+const DEFAULT_REPORT_REPO = 'roshan62varma-bot/night-crew';
 
 type Sonar = Pick<SonarClient, 'openIssues' | 'issueCount' | 'prGate'>;
 
@@ -129,8 +133,50 @@ function buildCrewDeps(o: {
   };
 }
 
+async function countAfter(sonar: Sonar): Promise<number | undefined> {
+  try {
+    return await sonar.issueCount();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the morning report; the GitHub issue goes to REPORT_REPO (the night-crew repo by default). */
+function buildReporter(o: {
+  cfg: Config;
+  env: NodeJS.ProcessEnv;
+  ledger: Ledger;
+  log: Logger;
+  src: Sources;
+}): ShiftDeps['report'] {
+  const { cfg, env, ledger, log, src } = o;
+  const repo = env.REPORT_REPO || DEFAULT_REPORT_REPO;
+  const writeIssue = isOffline(env)
+    ? undefined
+    : async (title: string, body: string): Promise<string> => {
+        try {
+          return await createIssue(src.exec, repo, title, body);
+        } catch (err) {
+          log.log({ agent: 'manager', event: 'report_issue_failed', detail: { repo, error: String(err) } });
+          throw err;
+        }
+      };
+  return async (final) => {
+    const sonarAfter = await countAfter(src.sonar);
+    const events = readLog(path.join(log.dir, 'log.jsonl'));
+    const data = collectReport(final, ledger, events, sonarAfter);
+    const out = await publishReport(data, { llm: src.llm, reportsDir: cfg.paths.reports, writeIssue });
+    log.log({
+      agent: 'manager',
+      event: 'report_published',
+      detail: { md: out.mdPath, html: out.htmlPath, issue: out.issueUrl },
+    });
+  };
+}
+
 function buildShiftDeps(o: {
   cfg: Config;
+  env: NodeJS.ProcessEnv;
   root: string;
   shiftPath: string;
   ledger: Ledger;
@@ -162,11 +208,7 @@ function buildShiftDeps(o: {
     pending: () => pendingCheckpoints(path.join(cfg.paths.state, 'checkpoints')),
     watch: createLateGateWatcher({ ledger, sonar: src.sonar, log }),
     issueCount: () => src.sonar.issueCount(),
-    // Replaced by the real report once src/report/publish.ts exists.
-    report: (final) => {
-      log.log({ agent: 'manager', event: 'report_skipped', detail: { shift: final.id } });
-      return Promise.resolve();
-    },
+    report: buildReporter({ cfg, env: o.env, ledger, log, src }),
   };
 }
 
@@ -186,7 +228,7 @@ export async function main(env: NodeJS.ProcessEnv = process.env): Promise<ShiftS
     saveShift(shiftPath, state);
   });
   const crew = buildCrewDeps({ cfg, env, state, shiftPath, ledger, log, src });
-  return runShift(buildShiftDeps({ cfg, root, shiftPath, ledger, log, src, crew }), opened);
+  return runShift(buildShiftDeps({ cfg, env, root, shiftPath, ledger, log, src, crew }), opened);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

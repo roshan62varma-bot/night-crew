@@ -80,7 +80,7 @@ class ShiftRunner {
   async run(): Promise<ShiftState> {
     await this.start();
     await this.resumePending();
-    if (this.opened.resumed) this.requeueOrphans();
+    this.requeueOrphans();
     while (this.keepGoing()) {
       this.maybeHeartbeat();
       if (this.needsRefill()) await this.refill();
@@ -161,7 +161,10 @@ class ShiftRunner {
     }
   }
 
-  /** An issue still `in_progress` without a checkpoint was killed before its first checkpoint was saved. */
+  /**
+   * An issue still `in_progress` without a checkpoint was killed before its first checkpoint was saved.
+   * Runs for every shift: after a long outage a new shift opens and would otherwise skip it forever.
+   */
   private requeueOrphans(): void {
     const { ledger, log } = this.deps;
     const withCheckpoint = new Set(this.deps.pending().map((s) => s.key));

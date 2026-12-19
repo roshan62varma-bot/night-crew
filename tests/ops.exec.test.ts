@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { realExec, shellExec, mustExec, ExecError } from '../src/ops/exec.js';
+import { realExec, shellExec, mustExec, ExecError, taskkillPath } from '../src/ops/exec.js';
 
 describe('exec', () => {
   it('returns code and stdout of a node process', async () => {
@@ -34,6 +34,12 @@ describe('exec', () => {
     expect(res.timedOut).toBe(true);
     expect(res.code).toBe(-1);
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+
+  it('starts taskkill by absolute path under SystemRoot', () => {
+    expect(taskkillPath({ SystemRoot: 'D:\\Win' })).toBe('D:\\Win\\System32\\taskkill.exe');
+    expect(taskkillPath({})).toBe('C:\\Windows\\System32\\taskkill.exe');
+    expect(taskkillPath()).toMatch(/^[A-Za-z]:\\.*System32\\taskkill\.exe$/i);
   });
 
   it('returns code -1 when the program cannot be spawned', async () => {

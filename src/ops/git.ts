@@ -167,6 +167,15 @@ export async function changedFiles(exec: Exec, worktree: string): Promise<string
     .map(parsePorcelainPath);
 }
 
+/**
+ * Throws away uncommitted edits (e.g. a Tirion run that was killed half way). Never uses `clean -x`:
+ * `node_modules` is a junction to the real folder and is ignored, so it must stay untouched.
+ */
+export async function resetWorktree(exec: Exec, worktree: string): Promise<void> {
+  await mustExec(exec, 'git', ['-C', worktree, 'reset', '--hard', 'HEAD']);
+  await mustExec(exec, 'git', ['-C', worktree, 'clean', '-fd']);
+}
+
 async function attempt(step: () => unknown): Promise<void> {
   try {
     await step();
