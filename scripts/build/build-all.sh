@@ -12,7 +12,7 @@ rate_wait() {
   # only errors written by THIS attempt count (newer than the marker), never stale ones
   err=$(find .tirion-runs -maxdepth 1 -name '*.err' -newer .tirion-runs/.attempt-marker 2>/dev/null | xargs -r ls -t 2>/dev/null | head -1)
   [ -n "$err" ] || return 1
-  grep -q "429 Too Many Requests" "$err" || return 1
+  grep -qE "429 Too Many Requests|rate limit|usage limit" "$err" || return 1
   t=$(grep -oE "retry after [0-9hms ]+" "$err" | head -1)
   h=$(echo "$t" | grep -oE "[0-9]+h" | tr -d h); m=$(echo "$t" | grep -oE "[0-9]+m" | tr -d m); s=$(echo "$t" | grep -oE "[0-9]+s" | tr -d s)
   secs=$(( ${h:-0}*3600 + ${m:-0}*60 + ${s:-0} + 120 ))

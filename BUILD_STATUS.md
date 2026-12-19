@@ -5,7 +5,9 @@ DONE 01-scaffold-config-log
 2026-12-19 07:06:16  START 02-config-update-and-state
 2026-12-19 07:08:45  Copilot rate limit hit; sleeping 4996s
 2026-12-19 08:27:02  START 02-config-update-and-state
-DONE 02-config-update-and-state
 2026-12-19 08:28:45  GREEN + committed 02-config-update-and-state
 2026-12-19 08:28:45  START 03-sonar-client
 DONE 03-sonar-client
+2026-12-19 08:30:25  GREEN + committed 03-sonar-client
+2026-12-19 08:30:25  START 04-llm-scout-triage
+2026-12-19 08:33:01  REOPENED 02-config-update-and-state (brief run had failed; only partial work was committed in de18ea5)
