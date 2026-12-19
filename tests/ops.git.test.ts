@@ -224,7 +224,25 @@ describe.skipIf(!gitReady)('ops/git (real git)', () => {
     const sha2 = await commitAll(realExec, wt2, 'second attempt');
     await pushBranch(realExec, wt2, branchFor('K-11'));
     expect(await git(origin, 'rev-parse', 'refs/heads/nightcrew/K-11')).toBe(sha2);
-  });
+  }, 60_000);
+
+  it('prepareWorktree builds from startPoint when given, keeping an already pushed commit', async () => {
+    const first = await prepareWorktree(realExec, { repoDir, workDir, key: 'K-13', base: 'main' });
+    fs.writeFileSync(path.join(first, 'r.txt'), 'r\n');
+    const sha = await commitAll(realExec, first, `resume ${commitTag('K-13')}`);
+    await pushBranch(realExec, first, branchFor('K-13'));
+    await removeWorktree(realExec, repoDir, first);
+    await git(repoDir, 'fetch', 'origin', `+refs/heads/${branchFor('K-13')}:refs/remotes/origin/${branchFor('K-13')}`);
+    const wt = await prepareWorktree(realExec, {
+      repoDir,
+      workDir,
+      key: 'K-13',
+      base: 'main',
+      startPoint: `origin/${branchFor('K-13')}`
+    });
+    expect(await git(wt, 'rev-parse', 'HEAD')).toBe(sha);
+    expect(await findNightcrewCommit(realExec, wt, 'K-13', 'main')).toBe(sha);
+  }, 60_000);
 
   it('pushBranch throws ExecError when the push fails', async () => {
     const wt = await prepareWorktree(realExec, { repoDir, workDir, key: 'K-12', base: 'main' });

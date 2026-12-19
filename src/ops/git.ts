@@ -43,7 +43,15 @@ async function excludeLocalFiles(exec: Exec, worktree: string): Promise<void> {
 
 export async function prepareWorktree(
   exec: Exec,
-  o: { repoDir: string; workDir: string; key: string; base: string; nodeModulesFrom?: string }
+  o: {
+    repoDir: string;
+    workDir: string;
+    key: string;
+    base: string;
+    nodeModulesFrom?: string;
+    /** Ref to create the branch from instead of `origin/<base>` (e.g. an already pushed branch). */
+    startPoint?: string;
+  }
 ): Promise<string> {
   const worktree = path.join(o.workDir, sanitizeKey(o.key));
   await mustExec(exec, 'git', ['-C', o.repoDir, 'fetch', 'origin', o.base]);
@@ -62,7 +70,7 @@ export async function prepareWorktree(
     '-B',
     branchFor(o.key),
     worktree,
-    `origin/${o.base}`
+    o.startPoint ?? `origin/${o.base}`
   ]);
   if (o.nodeModulesFrom) linkNodeModules(worktree, o.nodeModulesFrom);
   await excludeLocalFiles(exec, worktree);
