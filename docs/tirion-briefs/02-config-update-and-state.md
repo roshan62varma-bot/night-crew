@@ -61,3 +61,9 @@ Finish when lint, typecheck and tests all pass. Do not commit.
   `SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0`.
 - Add a workflow-level `permissions:` block with `contents: read` and `pull-requests: read`.
 - Add `.github/dependabot.yml` updating `github-actions` weekly and `npm` weekly.
+
+## 7. Review fixes for brief 01 (from code review)
+- `package.json`: replace every `"*"` version with a caret range of the installed version: `@future-agi/omega-core`, `-sdk`, `-memory` `^1.5.0`; `dotenv` `^18.0.10`; `@eslint/js` `^10.0.1`; `@vitest/coverage-v8` `^5.1.2`; `eslint` `^10.17.0`; `tsx` `^4.23.16`; `typescript` `^6.0.3`; `typescript-eslint` `^8.76.0`; `vitest` `^5.1.2`. Set `engines.node` to `>=24`. Run `npm.cmd install` afterwards so the lockfile matches.
+- `vitest.config.ts`: add `thresholds: { statements: 85, branches: 85, functions: 85, lines: 85 }` to `coverage`, and add tests until they pass (do not lower them).
+- `src/log.ts`: in `formatLine`, objects/arrays in `detail` must be printed with `JSON.stringify(v)`, never via template string (no `[object Object]`); strings and numbers stay as they are. Re-indent the file to a consistent 2 spaces. Add tests for: object detail, `handoff` detail merge, `echo` default not called when an `echo` is injected.
+- `src/index.ts`: the "run as main" check must work on Windows: `import { pathToFileURL } from 'node:url'` and compare `import.meta.url === pathToFileURL(process.argv[1] ?? '').href`.

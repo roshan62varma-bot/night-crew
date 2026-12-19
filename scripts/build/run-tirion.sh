@@ -3,7 +3,7 @@
 set -u
 brief="$1"; name=$(basename "$brief" .md)
 mkdir -p .tirion-runs
-/c/Users/Dell/AppData/Local/Programs/tirion/tirion.exe --prompt "@$brief" --format result-json --build-base-model "${TIRION_BUILD_MODEL:-gpt-4.1}" \
+/c/Users/Dell/AppData/Local/Programs/tirion/tirion.exe --prompt "@$brief" --format result-json --build-base-model "${TIRION_BUILD_MODEL:-gpt-5.4-nano}" \
   --access workspace --prompt-permission-mode allow-and-record \
   --allow-network --timeout "${2:-2400}" \
   > ".tirion-runs/$name.json" 2> ".tirion-runs/$name.err"

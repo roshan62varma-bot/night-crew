@@ -1,0 +1,32 @@
+{
+  "name": "night-crew",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@future-agi/omega-core": "*",
+    "@future-agi/omega-memory": "*",
+    "@future-agi/omega-sdk": "*",
+    "dotenv": "*"
+  },
+  "devDependencies": {
+    "@eslint/js": "*",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "*",
+    "eslint": "*",
+    "tsx": "*",
+    "typescript": "*",
+    "typescript-eslint": "*",
+    "vitest": "*"
+  },
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "test": "vitest run --coverage",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit"
+  }
+}
