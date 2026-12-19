@@ -83,11 +83,21 @@ function startCrew(o, name) {
   return { child, exited, outFile };
 }
 
+function hasExited(child) {
+  return child.exitCode !== null || child.signalCode !== null;
+}
+
+/** Kills the process tree; a no-op when the process has already exited. */
 function killHard(child) {
+  if (hasExited(child)) return;
   if (process.platform === 'win32') {
     spawnSync('taskkill', ['/F', '/T', '/PID', String(child.pid)]);
-  } else {
+    return;
+  }
+  try {
     process.kill(-child.pid, 'SIGKILL');
+  } catch (err) {
+    if (err?.code !== 'ESRCH') throw err;
   }
 }
 
@@ -188,6 +198,7 @@ async function runTest(tmp) {
   );
   const killedStep = pendingStep(o.root);
   const firstShiftId = readJson(path.join(o.root, 'state', 'shift.json'), {}).id;
+  if (hasExited(first.child)) throw new Error('the crew exited before the plug was pulled');
   killHard(first.child);
   await first.exited;
 

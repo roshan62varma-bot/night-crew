@@ -176,6 +176,10 @@ describe('parseTirionResult', () => {
     expect(parseTirionResult('', '429 rate limit, retry after 45s').retryAfterSec).toBe(45);
     expect(parseTirionResult('', '429 rate limit, retry after 5m').retryAfterSec).toBe(300);
     expect(parseTirionResult('', '429 rate limit').retryAfterSec).toBeUndefined();
+    expect(parseTirionResult('', '429 rate limit, retry after 1h43m51s').retryAfterSec).toBe(6231);
+    expect(parseTirionResult('', '429 rate limit, Retry After 45s.').retryAfterSec).toBe(45);
+    expect(parseTirionResult('', '429 rate limit, retry after a while').retryAfterSec).toBeUndefined();
+    expect(parseTirionResult('', '429 rate limit, retry after 5 seconds').retryAfterSec).toBe(5);
   });
 
   it.each(['HTTP 429', 'Rate Limit exceeded', 'usage limit exceeded', 'Limit Reached for today'])(

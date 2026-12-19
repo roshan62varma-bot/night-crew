@@ -35,3 +35,5 @@ DONE 08-night-manager
 2026-12-19 10:13:15  retry 09-morning-report (attempt 2)
 DONE 09-morning-report
 2026-12-19 10:18:49  09 checked by hand: Tirion's connection kept dropping after the code was complete; lint, typecheck and 296 tests pass
+2026-12-19 10:20:34  START 09z-review-fixes
+DONE 09z-review-fixes

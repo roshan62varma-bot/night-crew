@@ -149,15 +149,47 @@ function errorText(error: unknown): string {
   return typeof message === 'string' ? message : '';
 }
 
+const RETRY_AFTER_MARKER = 'retry after';
+const RETRY_AFTER_WINDOW = 40;
+const UNIT_SECONDS: Readonly<Record<string, number>> = { h: 3600, m: 60, s: 1 };
+
+function isDigit(ch: string | undefined): boolean {
+  return ch !== undefined && ch >= '0' && ch <= '9';
+}
+
+function skipSpaces(s: string, from: number): number {
+  let i = from;
+  while (i < s.length && s.charAt(i).trim() === '') i++;
+  return i;
+}
+
+/** Reads one `<number><h|m|s>` token at `from`; undefined when the text there is not such a token. */
+function readDurationToken(s: string, from: number): { seconds: number; next: number } | undefined {
+  const start = skipSpaces(s, from);
+  let i = start;
+  while (isDigit(s[i])) i++;
+  if (i === start) return undefined;
+  const amount = Number.parseInt(s.slice(start, i), 10);
+  i = skipSpaces(s, i);
+  const unit = UNIT_SECONDS[s.charAt(i).toLowerCase()];
+  if (unit === undefined) return undefined;
+  return { seconds: amount * unit, next: i + 1 };
+}
+
 function parseRetryAfter(text: string): number | undefined {
-  const match = /retry after((?:\s*\d+\s*[hms])+)/i.exec(text);
-  if (!match?.[1]) return undefined;
-  const unitSeconds: Record<string, number> = { h: 3600, m: 60, s: 1 };
+  const at = text.toLowerCase().indexOf(RETRY_AFTER_MARKER);
+  if (at < 0) return undefined;
+  const from = at + RETRY_AFTER_MARKER.length;
+  const window = text.slice(from, from + RETRY_AFTER_WINDOW);
   let total = 0;
-  for (const part of match[1].matchAll(/(\d+)\s*([hms])/gi)) {
-    total += Number.parseInt(part[1] ?? '0', 10) * (unitSeconds[(part[2] ?? 's').toLowerCase()] ?? 0);
+  let tokens = 0;
+  let pos = 0;
+  for (let token = readDurationToken(window, pos); token; token = readDurationToken(window, pos)) {
+    total += token.seconds;
+    pos = token.next;
+    tokens++;
   }
-  return total;
+  return tokens > 0 ? total : undefined;
 }
 
 export function parseTirionResult(stdout: string, stderr: string): ParsedTirionResult {
