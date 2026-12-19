@@ -57,3 +57,8 @@ export async function awaitGate(o: { gate: (pr: number) => Promise<GateStatus>; 
 - verifier (fake exec + fake shell): each guard reason; setup_failed; tests_failed tail is ≤ 40 lines; ok path; awaitGate PENDING×3 then OK → OK with 3 sleeps; ERROR returned immediately; timeout → PENDING; thrown gate error counted as PENDING.
 
 Finish when lint, typecheck and tests pass. Do not commit.
+
+## Review fixes from earlier briefs (do these too)
+- `src/sonar/client.ts`: SonarQube S8786 on the base-URL regex `/\/+$/`. Strip trailing slashes without a regex (small loop with `endsWith('/')`), and keep the existing tests passing.
+- `src/state/atomic.ts`: on Windows `renameSync` can fail briefly with `EPERM`, `EACCES` or `EBUSY` while antivirus holds the file, and that must not kill an overnight run. Retry the rename up to 5 times on those codes only, with a short synchronous wait between tries (`Atomics.wait` on a small `SharedArrayBuffer`, 50 ms × attempt), then clean up the temp file and throw. Other error codes throw at once. Test: fails twice with EPERM then succeeds; always EPERM throws, leaves the old content unchanged and no `.tmp` file; ENOSPC is not retried.
+- `.github/dependabot.yml`: in the `npm` entry, ignore `version-update:semver-major` updates for `typescript` (typescript-eslint does not support TypeScript 7 yet).
