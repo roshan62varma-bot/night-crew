@@ -2,7 +2,7 @@ import path from 'node:path';
 
 export interface Config {
   sonar: { token: string; org: string; projectKey: string; baseUrl: string };
-  target: { repo: string; dir: string; defaultBranch: string; setupCommand: string; testCommand: string };
+  target: { repo: string; dir: string; defaultBranch: string; setupCommand: string; testCommand: string; fixPaths: string[] };
   limits: {
     shiftHours: number;
     fixesPerShift: number;
@@ -38,6 +38,7 @@ const DEFAULT_STRINGS: Record<string, string> = {
   TARGET_DEFAULT_BRANCH: 'master',
   TARGET_SETUP_COMMAND: '',
   TARGET_TEST_COMMAND: 'npm test',
+  TARGET_FIX_PATHS: 'src/',
 
   OMEGA_MODEL: 'qwen2.5-coder:7b',
   OMEGA_MODEL_BASE_URL: 'http://localhost:11434/v1',
@@ -63,6 +64,18 @@ const DEFAULT_NUMBERS: Record<string, number> = {
 const NUMERIC_ENV_VARS = [
   'SHIFT_HOURS', 'FIXES_PER_SHIFT', 'TIRION_TIMEOUT_SEC', 'COOLDOWN_SEC',
   'MAX_FILES', 'MAX_CHANGED_LINES', 'LLM_CALLS_PER_SHIFT', 'GATE_TIMEOUT_MIN'] as const;
+
+function parseList(value: string): string[] {
+  return value
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function getFixPaths(env: NodeJS.ProcessEnv): string[] {
+  const list = parseList(getEnvVar(env, 'TARGET_FIX_PATHS'));
+  return list.length > 0 ? list : parseList(DEFAULT_STRINGS.TARGET_FIX_PATHS ?? 'src/');
+}
 
 function getEnvVar(env: NodeJS.ProcessEnv, key: string): string {
   return (env[key] !== undefined) ? env[key]! : DEFAULT_STRINGS[key] ?? '';
@@ -97,7 +110,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, root: string = 
       dir: env.TARGET_DIR!,
       defaultBranch: getEnvVar(env, 'TARGET_DEFAULT_BRANCH'),
       setupCommand: getEnvVar(env, 'TARGET_SETUP_COMMAND'),
-      testCommand: getEnvVar(env, 'TARGET_TEST_COMMAND')
+      testCommand: getEnvVar(env, 'TARGET_TEST_COMMAND'),
+      fixPaths: getFixPaths(env),
     },
     limits: {
       shiftHours: numericVars.SHIFT_HOURS!,

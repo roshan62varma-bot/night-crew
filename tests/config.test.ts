@@ -93,6 +93,20 @@ describe('config', () => {
     expect(config.tirion).toEqual({ bin: 'tb', model: 'tm', fallbackProfile: 'fp', fallbackModel: 'fm' });
   });
 
+  it('defaults target.fixPaths to src/', () => {
+    expect(loadConfig({ ...REQUIRED_VARS }, '/r').target.fixPaths).toEqual(['src/']);
+  });
+
+  it('parses TARGET_FIX_PATHS as a trimmed comma-separated list', () => {
+    const config = loadConfig({ ...REQUIRED_VARS, TARGET_FIX_PATHS: ' src/ , lib/,, ' }, '/r');
+    expect(config.target.fixPaths).toEqual(['src/', 'lib/']);
+  });
+
+  it('falls back to the default fixPaths when TARGET_FIX_PATHS is blank', () => {
+    const config = loadConfig({ ...REQUIRED_VARS, TARGET_FIX_PATHS: ' , ' }, '/r');
+    expect(config.target.fixPaths).toEqual(['src/']);
+  });
+
   it('accepts fractional SHIFT_HOURS', () => {
     const env = { ...REQUIRED_VARS, SHIFT_HOURS: '0.05' };
     const config = loadConfig(env, '/r');
