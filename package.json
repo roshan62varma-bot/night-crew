@@ -25,6 +25,8 @@
   },
   "scripts": {
     "start": "tsx src/index.ts",
+    "crew": "tsx src/index.ts",
+    "crash-test": "node scripts/crash-test.mjs",
     "test": "vitest run --coverage",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"

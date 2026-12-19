@@ -25,3 +25,8 @@ DONE 06-fixer-verifier
 2026-12-19 08:56:52  GREEN + committed 06-fixer-verifier
 2026-12-19 08:56:52  START 07-issue-workflow
 DONE 07-issue-workflow
+2026-12-19 09:09:04  GREEN + committed 07-issue-workflow
+2026-12-19 09:09:04  START 08-night-manager
+2026-12-19 09:23:39  Copilot rate limit hit; sleeping 1800s
+DONE 08-night-manager
+2026-12-19 09:38:27  08 checked by hand: Tirion's connection dropped after the code was complete; lint, typecheck, 263 tests and crash-test pass

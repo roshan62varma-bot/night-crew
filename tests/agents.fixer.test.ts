@@ -178,9 +178,22 @@ describe('parseTirionResult', () => {
     expect(parseTirionResult('', '429 rate limit').retryAfterSec).toBeUndefined();
   });
 
-  it('needs both 429 and "rate limit"', () => {
-    expect(parseTirionResult('', 'HTTP 429').rateLimited).toBe(false);
-    expect(parseTirionResult('', 'rate limit').rateLimited).toBe(false);
+  it.each(['HTTP 429', 'Rate Limit exceeded', 'usage limit exceeded', 'Limit Reached for today'])(
+    'treats %j on a failed run as rate limited',
+    (text) => {
+      expect(parseTirionResult('', text).rateLimited).toBe(true);
+      expect(parseTirionResult('{"outcome":{"status":"failed"}}', text).rateLimited).toBe(true);
+    },
+  );
+
+  it('does not treat a completed run that mentions rate limits as rate limited', () => {
+    const stdout = '{"outcome":{"status":"completed"},"final_text":"added 429 handling for the rate limit"}';
+    expect(parseTirionResult(stdout, '').rateLimited).toBe(false);
+  });
+
+  it('does not match unrelated text', () => {
+    expect(parseTirionResult('', 'build failed: 14290 bytes').rateLimited).toBe(false);
+    expect(parseTirionResult('', 'syntax error').rateLimited).toBe(false);
   });
 });
 

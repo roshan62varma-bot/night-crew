@@ -12,7 +12,7 @@ import {
   removeWorktree,
 } from '../ops/git.js';
 import { ensurePr, labelPr, mergePr } from '../ops/github.js';
-import { DONE_STATUSES, type IssueStatus, type LedgerEntry } from '../state/ledger.js';
+import { DONE_STATUSES, RATE_LIMITED_REASON, type IssueStatus, type LedgerEntry } from '../state/ledger.js';
 import { isTerminal, readContext, type IssueContext } from './context.js';
 import type { CrewDeps } from './deps.js';
 import type { StepName } from './steps.js';
@@ -20,6 +20,7 @@ import { join } from 'node:path';
 
 const NEEDS_HUMAN_LABEL = 'needs-human';
 const TITLE_MAX = 100;
+const SUMMARY_LOG_CHARS = 300;
 const TIRION_SIGNATURE = 'Fixed by Tirion (Night Crew, Omega workflow).';
 
 type StepFn = (ctx: IssueContext) => Promise<IssueContext>;
@@ -46,6 +47,17 @@ function requireValue<T>(value: T | undefined, what: string): T {
 
 function settle(ctx: IssueContext, status: IssueStatus, reason?: string): IssueContext {
   return reason === undefined ? { ...ctx, status } : { ...ctx, status, reason };
+}
+
+/** Why an issue was deferred or rejected: Tirion's summary and, for failed tests, the output tail. */
+function failureDetail(ctx: IssueContext, status: IssueStatus): Record<string, unknown> {
+  if (status !== 'deferred' && status !== 'rejected') return {};
+  const detail: Record<string, unknown> = {};
+  const summary = ctx.fix?.summary.slice(0, SUMMARY_LOG_CHARS);
+  if (summary) detail.tirionSummary = summary;
+  const tail = ctx.verify?.testOutputTail;
+  if (tail) detail.testOutputTail = tail;
+  return detail;
 }
 
 function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
@@ -108,12 +120,13 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
     switch (fix.status) {
       case 'rate_limited':
         deps.onRateLimited(fix.retryAfterSec);
-        return Promise.resolve(settle({ ...ctx, fix }, 'deferred', 'tirion_rate_limited'));
+        return Promise.resolve(settle({ ...ctx, fix }, 'deferred', RATE_LIMITED_REASON));
       case 'no_change':
         return Promise.resolve(settle({ ...ctx, fix }, 'no_change'));
       case 'failed':
       case 'timed_out':
-        return Promise.resolve(settle({ ...ctx, fix }, 'rejected', `tirion_${fix.status}`));
+        // Transient Tirion failures say nothing about the issue: retry it at a later refill.
+        return Promise.resolve(settle({ ...ctx, fix }, 'deferred', `tirion_${fix.status}`));
       default:
         return commitFix(ctx, worktree, fix);
     }
@@ -222,18 +235,22 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
         attempts: 0,
       });
     }
-    ledger.transition(issue.key, status, {
-      ...(ctx.reason === undefined ? {} : { reason: ctx.reason }),
-      ...(ctx.pr ? { prUrl: ctx.pr.url, prNumber: ctx.pr.number } : {}),
-    });
+    const prPatch = ctx.pr ? { prUrl: ctx.pr.url, prNumber: ctx.pr.number } : {};
+    const entry =
+      status === 'deferred'
+        ? ledger.defer(issue.key, ctx.reason ?? 'deferred', prPatch)
+        : ledger.transition(issue.key, status, {
+            ...(ctx.reason === undefined ? {} : { reason: ctx.reason }),
+            ...prPatch,
+          });
     if (ctx.worktree) await removeWorktree(exec, cfg.target.dir, ctx.worktree);
     log.log({
       agent: 'manager',
       event: 'issue_done',
       issue: issue.key,
-      detail: { status, reason: ctx.reason, pr: ctx.pr?.url },
+      detail: { status: entry.status, reason: entry.reason, pr: ctx.pr?.url, ...failureDetail(ctx, entry.status) },
     });
-    return settle(ctx, status, ctx.reason);
+    return settle(ctx, entry.status, entry.reason);
   };
 
   return {

@@ -344,11 +344,49 @@ describe.skipIf(!gitReady || !canJunction)('issue workflow', () => {
   it.each([
     ['failed', 'tirion_failed'],
     ['timed_out', 'tirion_timed_out'],
-  ] as const)('a %s fix is rejected with reason %s', async (status, reason) => {
-    fixerImpl = () => Promise.resolve({ status, summary: 's', model: 'm', changedFiles: [], durationMs: 1 });
+  ] as const)('a %s fix is deferred (not rejected) with reason %s and logs why', async (status, reason) => {
+    fixerImpl = () => Promise.resolve({ status, summary: 'Tirion said no', model: 'm', changedFiles: [], durationMs: 1 });
     const env = makeEnv();
-    expect(await runIssue(env.deps, env.issue)).toEqual({ key: 'AX1', status: 'rejected', reason });
-    expect(env.ledger.get('AX1')).toMatchObject({ status: 'rejected', reason });
+    expect(await runIssue(env.deps, env.issue)).toEqual({ key: 'AX1', status: 'deferred', reason });
+    expect(env.ledger.get('AX1')).toMatchObject({ status: 'deferred', reason, attempts: 1 });
+    expect(env.events.find((e) => e.event === 'issue_done')?.detail).toMatchObject({
+      status: 'deferred',
+      reason,
+      tirionSummary: 'Tirion said no',
+    });
+  });
+
+  it('gives up with a rejection once the issue was attempted 3 times', async () => {
+    fixerImpl = () => Promise.resolve({ status: 'failed', summary: 's', model: 'm', changedFiles: [], durationMs: 1 });
+    const env = makeEnv();
+    env.ledger.upsert({
+      key: 'AX1',
+      rule: issue.rule,
+      file: issue.file,
+      message: issue.message,
+      status: 'deferred',
+      attempts: 2,
+    });
+    const outcome = await runIssue(env.deps, env.issue);
+    expect(outcome).toEqual({ key: 'AX1', status: 'rejected', reason: 'gave_up_after_3_attempts: tirion_failed' });
+    expect(env.ledger.get('AX1')).toMatchObject({ status: 'rejected', attempts: 3 });
+  });
+
+  it('a rate-limited deferral does not use up an attempt', async () => {
+    fixerImpl = () =>
+      Promise.resolve({ status: 'rate_limited', summary: '', model: 'm', changedFiles: [], durationMs: 1 });
+    const env = makeEnv();
+    env.ledger.upsert({
+      key: 'AX1',
+      rule: issue.rule,
+      file: issue.file,
+      message: issue.message,
+      status: 'deferred',
+      attempts: 2,
+    });
+    const outcome = await runIssue(env.deps, env.issue);
+    expect(outcome).toEqual({ key: 'AX1', status: 'deferred', reason: 'tirion_rate_limited' });
+    expect(env.ledger.get('AX1')?.attempts).toBe(2);
   });
 
   it('verify failure is rejected and nothing is pushed', async () => {
@@ -356,6 +394,10 @@ describe.skipIf(!gitReady || !canJunction)('issue workflow', () => {
     const env = makeEnv();
     const outcome = await runIssue(env.deps, env.issue);
     expect(outcome).toEqual({ key: 'AX1', status: 'rejected', reason: 'tests_failed' });
+    expect(env.events.find((e) => e.event === 'issue_done')?.detail).toMatchObject({
+      reason: 'tests_failed',
+      testOutputTail: expect.stringContaining('out') as unknown,
+    });
     expect(await remoteBranchExists('AX1')).toBe(false);
     expect(stepCount(env.events, 'push_pr')).toBe(0);
   });

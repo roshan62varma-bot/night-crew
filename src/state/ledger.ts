@@ -35,6 +35,11 @@ interface LedgerFile {
 
 export class LedgerTransitionError extends Error {}
 
+/** A deferred issue comes back at the next refill; after this many attempts it is rejected instead. */
+export const MAX_ATTEMPTS = 3;
+/** Deferral reason that does not use up an attempt. */
+export const RATE_LIMITED_REASON = 'tirion_rate_limited';
+
 export class Ledger {
   private readonly entries: Record<string, LedgerEntry>;
 
@@ -81,6 +86,29 @@ export class Ledger {
     this.entries[key] = next;
     this.save();
     return next;
+  }
+
+  /**
+   * Defers an issue so a later refill retries it. Once it was attempted MAX_ATTEMPTS times it is rejected
+   * instead; a rate-limited deferral gives the attempt back.
+   */
+  defer(
+    key: string,
+    reason: string,
+    patch: Partial<Omit<LedgerEntry, 'key' | 'status' | 'updatedAt' | 'reason'>> = {},
+  ): LedgerEntry {
+    const current = this.entries[key];
+    if (!current) throw new LedgerTransitionError(`Unknown ledger key: ${key}`);
+    if (reason === RATE_LIMITED_REASON) {
+      return this.transition(key, 'deferred', { ...patch, reason, attempts: Math.max(0, current.attempts - 1) });
+    }
+    if (current.attempts >= MAX_ATTEMPTS) {
+      return this.transition(key, 'rejected', {
+        ...patch,
+        reason: `gave_up_after_${MAX_ATTEMPTS}_attempts: ${reason}`,
+      });
+    }
+    return this.transition(key, 'deferred', { ...patch, reason });
   }
 
   isDone(key: string): boolean {

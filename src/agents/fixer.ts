@@ -69,6 +69,8 @@ const ENV_KEYS = [
   'PATHEXT',
 ] as const;
 
+const RATE_LIMIT_PATTERN = /\b429\b|rate limit|usage limit|limit reached/i;
+
 const SUMMARY_CHARS = 300;
 const STDERR_TAIL_CHARS = 500;
 
@@ -160,9 +162,7 @@ function parseRetryAfter(text: string): number | undefined {
 
 export function parseTirionResult(stdout: string, stderr: string): ParsedTirionResult {
   const combined = `${stdout}\n${stderr}`;
-  const lower = combined.toLowerCase();
-  const rateLimited = lower.includes('429') && lower.includes('rate limit');
-  const result: ParsedTirionResult = { finalText: '', rateLimited };
+  const result: ParsedTirionResult = { finalText: '', rateLimited: false };
   const raw = parseJsonObject(stdout);
   if (raw) {
     if (typeof raw.outcome?.status === 'string') result.outcome = raw.outcome.status;
@@ -171,7 +171,9 @@ export function parseTirionResult(stdout: string, stderr: string): ParsedTirionR
   } else {
     result.finalText = stderr.slice(-STDERR_TAIL_CHARS);
   }
-  if (rateLimited) {
+  // A completed run whose text merely mentions rate limits is not rate limited.
+  result.rateLimited = result.outcome !== 'completed' && RATE_LIMIT_PATTERN.test(combined);
+  if (result.rateLimited) {
     const retryAfterSec = parseRetryAfter(combined);
     if (retryAfterSec !== undefined) result.retryAfterSec = retryAfterSec;
   }

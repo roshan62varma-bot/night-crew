@@ -17,6 +17,8 @@ export interface ShiftState {
   crashes: CrashRecord[];
   sonarBefore?: number;
   tirionRateLimitedUntil?: string;
+  /** Issue keys already counted toward `fixesUsed` (a resumed issue must not be counted twice). */
+  countedKeys?: string[];
 }
 
 const MS_PER_HOUR = 3_600_000;
