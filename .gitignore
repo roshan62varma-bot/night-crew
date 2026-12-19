@@ -1,7 +1,7 @@
 node_modules/
-coverage/
+/coverage/
 .env
-state/
-.work/
+/state/
+/.work/
 *.tmp
 .tirion-runs/
