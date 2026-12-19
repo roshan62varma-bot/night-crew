@@ -108,6 +108,12 @@ function mapIssue(raw: RawIssue): SonarIssue {
   return issue;
 }
 
+function stripTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.endsWith('/', end)) end--;
+  return url.slice(0, end);
+}
+
 export interface SonarConfig {
   token: string;
   baseUrl: string;
@@ -124,7 +130,7 @@ export class SonarClient {
     private readonly cfg: SonarConfig,
     deps: { fetchImpl?: typeof fetch; retry?: RetryOptions } = {},
   ) {
-    this.baseUrl = cfg.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(cfg.baseUrl);
     this.fetchImpl = deps.fetchImpl ?? ((input, init) => fetch(input, init));
     this.retry = deps.retry ?? {};
   }

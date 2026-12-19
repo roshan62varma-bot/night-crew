@@ -1,0 +1,282 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  CommandSubagentRunner,
+  LocalSandbox,
+  createShellSubagentProfile,
+  type SubagentProfile,
+} from '@future-agi/omega-core';
+import type { Config } from '../config.js';
+import type { Logger } from '../log.js';
+import type { Exec } from '../ops/exec.js';
+import { changedFiles } from '../ops/git.js';
+import { renderFixPrompt } from './fixer-prompt.js';
+import type { TriagedIssue } from './triage.js';
+
+export type FixStatus = 'changed' | 'no_change' | 'failed' | 'timed_out' | 'rate_limited';
+
+export interface FixResult {
+  status: FixStatus;
+  outcome?: string;
+  summary: string;
+  model: string;
+  changedFiles: string[];
+  durationMs: number;
+  sessionId?: string;
+  retryAfterSec?: number;
+}
+
+/** `profile` undefined means Tirion's default provider (Copilot). */
+export interface TirionModel {
+  profile?: string;
+  model: string;
+}
+
+export interface ParsedTirionResult {
+  outcome?: string;
+  finalText: string;
+  sessionId?: string;
+  rateLimited: boolean;
+  retryAfterSec?: number;
+}
+
+export type SubagentRun = (input: {
+  task: string;
+  profile: SubagentProfile;
+  cwd: string;
+}) => Promise<{
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  durationMs: number;
+}>;
+
+export const TASK_FILE = '.nightcrew-task.md';
+
+const ENV_KEYS = [
+  'PATH',
+  'Path',
+  'SystemRoot',
+  'USERPROFILE',
+  'APPDATA',
+  'LOCALAPPDATA',
+  'TEMP',
+  'TMP',
+  'HOMEDRIVE',
+  'HOMEPATH',
+  'ComSpec',
+  'PATHEXT',
+] as const;
+
+const SUMMARY_CHARS = 300;
+const STDERR_TAIL_CHARS = 500;
+
+export function tirionArgs(cfg: Config, m: TirionModel): string[] {
+  const args = [
+    '--prompt',
+    `@${TASK_FILE}`,
+    '--format',
+    'result-json',
+    '--timeout',
+    String(cfg.limits.tirionTimeoutSec),
+    '--prompt-permission-mode',
+    'fail-on-ask',
+    '--access',
+    'workspace',
+    '--no-subagents',
+    '--build-base-model',
+    m.model,
+  ];
+  if (m.profile) args.push('--build-provider-profile', m.profile);
+  return args;
+}
+
+function childEnv(env: NodeJS.ProcessEnv): Record<string, string> {
+  const out: Record<string, string> = {};
+  const seen = new Set<string>();
+  const add = (key: string): void => {
+    const value = env[key];
+    const folded = key.toLowerCase();
+    if (value === undefined || seen.has(folded)) return;
+    seen.add(folded);
+    out[key] = value;
+  };
+  ENV_KEYS.forEach(add);
+  Object.keys(env)
+    .filter((k) => k.startsWith('TIRION_'))
+    .forEach(add);
+  return out;
+}
+
+export function tirionProfile(
+  cfg: Config,
+  m: TirionModel,
+  env: NodeJS.ProcessEnv = process.env,
+): SubagentProfile {
+  return createShellSubagentProfile({
+    id: 'tirion',
+    name: 'Tirion (fixer)',
+    command: cfg.tirion.bin,
+    args: tirionArgs(cfg, m),
+    timeoutMs: (cfg.limits.tirionTimeoutSec + 60) * 1000,
+    env: childEnv(env),
+  });
+}
+
+interface RawTirionResult {
+  outcome?: { status?: unknown };
+  final_text?: unknown;
+  session_id?: unknown;
+  error?: unknown;
+}
+
+function parseJsonObject(text: string): RawTirionResult | undefined {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed);
+    return isObject ? (parsed as RawTirionResult) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function errorText(error: unknown): string {
+  if (typeof error === 'string') return error;
+  const message = (error as { message?: unknown } | null | undefined)?.message;
+  return typeof message === 'string' ? message : '';
+}
+
+function parseRetryAfter(text: string): number | undefined {
+  const match = /retry after((?:\s*\d+\s*[hms])+)/i.exec(text);
+  if (!match?.[1]) return undefined;
+  const unitSeconds: Record<string, number> = { h: 3600, m: 60, s: 1 };
+  let total = 0;
+  for (const part of match[1].matchAll(/(\d+)\s*([hms])/gi)) {
+    total += Number.parseInt(part[1] ?? '0', 10) * (unitSeconds[(part[2] ?? 's').toLowerCase()] ?? 0);
+  }
+  return total;
+}
+
+export function parseTirionResult(stdout: string, stderr: string): ParsedTirionResult {
+  const combined = `${stdout}\n${stderr}`;
+  const lower = combined.toLowerCase();
+  const rateLimited = lower.includes('429') && lower.includes('rate limit');
+  const result: ParsedTirionResult = { finalText: '', rateLimited };
+  const raw = parseJsonObject(stdout);
+  if (raw) {
+    if (typeof raw.outcome?.status === 'string') result.outcome = raw.outcome.status;
+    if (typeof raw.session_id === 'string') result.sessionId = raw.session_id;
+    result.finalText = typeof raw.final_text === 'string' ? raw.final_text : errorText(raw.error);
+  } else {
+    result.finalText = stderr.slice(-STDERR_TAIL_CHARS);
+  }
+  if (rateLimited) {
+    const retryAfterSec = parseRetryAfter(combined);
+    if (retryAfterSec !== undefined) result.retryAfterSec = retryAfterSec;
+  }
+  return result;
+}
+
+export const omegaSubagentRun: SubagentRun = async ({ task, profile, cwd }) => {
+  const r = await new CommandSubagentRunner().run({
+    task,
+    profile,
+    sandbox: new LocalSandbox(cwd),
+    cwd,
+  });
+  return {
+    exitCode: r.exitCode,
+    stdout: r.stdout,
+    stderr: r.stderr,
+    timedOut: r.timedOut,
+    durationMs: r.durationMs,
+  };
+};
+
+type RunOutput = Awaited<ReturnType<SubagentRun>>;
+
+function classify(output: RunOutput, parsed: ParsedTirionResult): FixStatus | undefined {
+  if (output.timedOut) return 'timed_out';
+  if (parsed.rateLimited) return 'rate_limited';
+  if (output.exitCode !== 0 || parsed.outcome !== 'completed') return 'failed';
+  return undefined;
+}
+
+async function execute(
+  o: {
+    issue: TriagedIssue;
+    worktree: string;
+    cfg: Config;
+    model: TirionModel;
+    exec: Exec;
+    run?: SubagentRun;
+    profileOverride?: SubagentProfile;
+  },
+): Promise<Omit<FixResult, 'model'>> {
+  const taskFile = path.join(o.worktree, TASK_FILE);
+  fs.writeFileSync(taskFile, renderFixPrompt(o.issue));
+  let output: RunOutput;
+  try {
+    const profile = o.profileOverride ?? tirionProfile(o.cfg, o.model);
+    const task = `Follow the instructions in ${TASK_FILE}.`;
+    output = await (o.run ?? omegaSubagentRun)({ task, profile, cwd: o.worktree });
+  } finally {
+    fs.rmSync(taskFile, { force: true });
+  }
+  const parsed = parseTirionResult(output.stdout, output.stderr);
+  const base = {
+    outcome: parsed.outcome,
+    summary: parsed.finalText.slice(0, SUMMARY_CHARS),
+    durationMs: output.durationMs,
+    sessionId: parsed.sessionId,
+    retryAfterSec: parsed.retryAfterSec,
+  };
+  const failure = classify(output, parsed);
+  if (failure) return { ...base, status: failure, changedFiles: [] };
+  const files = (await changedFiles(o.exec, o.worktree)).filter((f) => f !== TASK_FILE);
+  return { ...base, status: files.length === 0 ? 'no_change' : 'changed', changedFiles: files };
+}
+
+export async function runFixer(o: {
+  issue: TriagedIssue;
+  worktree: string;
+  cfg: Config;
+  model: TirionModel;
+  exec: Exec;
+  log: Logger;
+  run?: SubagentRun;
+  /** Replaces the profile built from the config (used by tests to run a fake Tirion). */
+  profileOverride?: SubagentProfile;
+}): Promise<FixResult> {
+  const started = Date.now();
+  o.log.log({
+    agent: 'fixer',
+    event: 'tirion_started',
+    issue: o.issue.key,
+    detail: { model: o.model.model },
+  });
+  let result: FixResult;
+  try {
+    result = { ...(await execute(o)), model: o.model.model };
+  } catch (err) {
+    result = {
+      status: 'failed',
+      summary: err instanceof Error ? err.message : String(err),
+      model: o.model.model,
+      changedFiles: [],
+      durationMs: Date.now() - started,
+    };
+  }
+  o.log.log({
+    agent: 'fixer',
+    event: 'tirion_finished',
+    issue: o.issue.key,
+    detail: {
+      status: result.status,
+      durationMs: result.durationMs,
+      changedFiles: result.changedFiles,
+    },
+  });
+  return result;
+}
