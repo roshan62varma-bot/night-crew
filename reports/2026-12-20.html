@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Morning report — 2026-12-20</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f7f9; --card: #fff; --text: #1b1f24; --muted: #5b6570; --line: #d9dee4; --bad: #b42318; --badbg: #fef3f2; }
+@media (prefers-color-scheme: dark) { :root { --bg: #14171b; --card: #1d2229; --text: #e6e9ed; --muted: #9aa5b1; --line: #2e3640; --bad: #ff8a80; --badbg: #2b1a1a; } }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; text-align: center; }
+.tile b { display: block; font-size: 2rem; }
+.tile span { color: var(--muted); }
+.wrong { border-color: var(--bad); background: var(--badbg); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+h1 { font-size: 1.3rem; margin: 0 0 8px; }
+h2 { font-size: 1.1rem; margin: 0 0 8px; }
+.none { color: var(--muted); }
+.url { color: var(--muted); font-size: 0.85rem; word-break: break-all; }
+@media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+<section class="card"><h1>Good morning. Last night (10:31–17:31, 7.0 h) I fixed 9 SonarQube issues — 8 merged after passing tests and the quality gate, 1 needs you, 2 rejected by my own checks.</h1><p>SonarQube open issues went from 47 to 39. The process stopped 1 time and resumed where it left off. 1 pull request needs a human. 2 attempts did not work out; the reasons are under What went wrong.</p></section>
+<div class="tiles"><div class="tile"><b>8</b><span>merged</span></div><div class="tile"><b>1</b><span>need you</span></div><div class="tile"><b>2</b><span>rejected</span></div><div class="tile"><b>1</b><span>crashes</span></div></div>
+<section class="card wrong"><h2>What went wrong</h2><ul><li>AaKKXnStPMt-Mxj8kfnq (typescript:S7773 in src/diff-parser.ts) was rejected: tests_failed.</li><li>AaKKXnStPMt-Mxj8kfnt (typescript:S7773 in src/diff-parser.ts) was rejected: tests_failed.</li><li>Process stopped after 11:16 (last heartbeat), resumed at 11:22.</li><li>Tirion was rate-limited 2 times; switched to gpt-5.4-nano.</li></ul></section>
+<section class="card "><h2>Merged</h2><table><thead><tr><th>PR</th><th>Rule</th><th>File</th></tr></thead><tbody>
+<tr><td>PR #2<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/2</div></td><td>typescript:S2201</td><td>src/side-by-side-renderer.ts</td></tr>
+<tr><td>PR #3<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/3</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+<tr><td>PR #5<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/5</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+<tr><td>PR #4<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/4</div></td><td>typescript:S2201</td><td>src/line-by-line-renderer.ts</td></tr>
+<tr><td>PR #6<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/6</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+<tr><td>PR #8<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/8</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+<tr><td>PR #9<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/9</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+<tr><td>PR #10<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/10</div></td><td>typescript:S7773</td><td>src/diff-parser.ts</td></tr>
+</tbody></table></section>
+<section class="card "><h2>Needs you</h2><table><thead><tr><th>PR</th><th>Rule</th><th>File</th><th>Why</th></tr></thead><tbody>
+<tr><td>PR #7<div class="url">https://github.com/roshan62varma-bot/diff2html/pull/7</div></td><td>typescript:S7737</td><td>src/render-utils.ts</td><td>fixes for this rule always need a human look</td></tr>
+</tbody></table></section>
+<section class="card "><h2>Rejected / no change</h2><table><thead><tr><th>Issue</th><th>Rule</th><th>File</th><th>Outcome</th><th>Why</th></tr></thead><tbody>
+<tr><td>AaKKXnStPMt-Mxj8kfnq</td><td>typescript:S7773</td><td>src/diff-parser.ts</td><td>rejected</td><td>tests_failed</td></tr>
+<tr><td>AaKKXnStPMt-Mxj8kfnt</td><td>typescript:S7773</td><td>src/diff-parser.ts</td><td>rejected</td><td>tests_failed</td></tr>
+<tr><td>AaKKXnSpPMt-Mxj8kfnm</td><td>typescript:S7767</td><td>src/utils.ts</td><td>no change</td><td>Tirion made no change.</td></tr>
+</tbody></table></section>
+<section class="card "><h2>Deferred</h2><p class="none">None.</p></section>
+<section class="card "><h2>Crashes and resumes</h2><ul><li>11:16 process stopped · 11:22 resumed from step 3 of 8 (fix) for AaKKXnStPMt-Mxj8kfnq</li></ul></section>
+<section class="card "><h2>SonarQube</h2><p>Open issues: 47 → 39.</p></section>
+<section class="card "><h2>Cost</h2><ul><li>Tirion ran 17 time(s) (claude-sonnet-5-5 ×5, gpt-5.4-nano ×12); rate-limited 2 time(s).</li><li>LLM calls: 5.</li></ul></section>
+</main>
+</body>
+</html>

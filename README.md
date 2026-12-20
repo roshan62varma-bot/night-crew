@@ -13,6 +13,30 @@ Built for the WeMakeDevs Night Shift hackathon by team AI Beast.
 **See it work:** [a pull request the crew opened, checked and merged on its own](https://github.com/roshan62varma-bot/diff2html/pull/1),
 on a fork of [diff2html](https://github.com/rtfpessoa/diff2html).
 
+## The official run: 20 Dec 2026, 7 hours unattended
+
+The crew worked on our diff2html fork from 10:31 to 17:31 IST with nobody stepping in.
+
+| Result | Count |
+| --- | --- |
+| Fixes merged after the tests and the SonarQube gate passed | 8 ([#2](https://github.com/roshan62varma-bot/diff2html/pull/2), [#3](https://github.com/roshan62varma-bot/diff2html/pull/3), [#4](https://github.com/roshan62varma-bot/diff2html/pull/4), [#5](https://github.com/roshan62varma-bot/diff2html/pull/5), [#6](https://github.com/roshan62varma-bot/diff2html/pull/6), [#8](https://github.com/roshan62varma-bot/diff2html/pull/8), [#9](https://github.com/roshan62varma-bot/diff2html/pull/9), [#10](https://github.com/roshan62varma-bot/diff2html/pull/10)) |
+| Left open for a human, by rule | 1 ([#7](https://github.com/roshan62varma-bot/diff2html/pull/7)) |
+| Rejected by the crew's own checks | 2 (a slow upstream test timed out) |
+| Left alone on purpose | 1 (the suggested fix would have broken 32-bit hashing) |
+| SonarQube open issues on the fork | 47 → 39 |
+| Plug pulled mid-fix, then resumed | 1 (killed 11:20, resumed 11:22 from step 3 of 8) |
+
+- Run log: [`runs/2026-12-20/log.md`](runs/2026-12-20/log.md), with every step as raw JSON in [`log.jsonl`](runs/2026-12-20/log.jsonl)
+- Morning report: [`reports/2026-12-20.md`](reports/2026-12-20.md), also posted as [issue #3](https://github.com/roshan62varma-bot/night-crew/issues/3)
+
+What went wrong, and what we changed afterwards:
+
+- A slow diff2html test timed out and failed two correct fixes. The crew now re-runs failing tests once, and a fix that
+  passes only on the re-run goes to a human instead of merging.
+- Early in the run, a Tirion result was wrongly read as a rate limit, so the crew switched to the backup model for
+  about 90 minutes. The real cause was a missing setup step before Tirion ran. Both were fixed with Tirion during the
+  run and deployed when we pulled the plug.
+
 ## How it works
 
 ```
