@@ -1,6 +1,6 @@
 import { tool, type JsonObject, type ToolDefinition } from '@future-agi/omega-core';
 import type { FixResult } from '../agents/fixer.js';
-import { verifyLocal, awaitGate } from '../agents/verifier.js';
+import { verifyLocal, awaitGate, tail, SETUP_TIMEOUT_MS } from '../agents/verifier.js';
 import { mustExec } from '../ops/exec.js';
 import {
   branchFor,
@@ -106,7 +106,22 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
       nodeModulesFrom: join(repoDir, 'node_modules'),
       startPoint,
     });
-    return { ...ctx, worktree };
+    return runSetup({ ...ctx, worktree }, worktree);
+  };
+
+  /** The target's setup command (e.g. code generation) runs before Tirion so its own checks see a complete tree. */
+  const runSetup = async (ctx: IssueContext, worktree: string): Promise<IssueContext> => {
+    const { setupCommand } = cfg.target;
+    if (setupCommand.trim() === '') return ctx;
+    const setup = await deps.shell(setupCommand, { cwd: worktree, timeoutMs: SETUP_TIMEOUT_MS });
+    if (setup.code === 0) return ctx;
+    log.log({
+      agent: 'fixer',
+      event: 'setup_failed',
+      issue: ctx.issue.key,
+      detail: { outputTail: tail(setup) },
+    });
+    return settle(ctx, 'deferred', 'setup_failed');
   };
 
   const commitFix = async (ctx: IssueContext, worktree: string, fix: FixResult): Promise<IssueContext> => {

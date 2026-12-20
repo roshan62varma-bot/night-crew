@@ -327,6 +327,37 @@ describe.skipIf(!gitReady || !canJunction)('issue workflow', () => {
     expect(content).not.toContain('partial edit');
   });
 
+  it('runs the target setup command in the worktree before Tirion starts', async () => {
+    const order: string[] = [];
+    const shell = vi.fn((_cmd: string, o: { cwd: string }) => {
+      order.push(`shell:${o.cwd}`);
+      return Promise.resolve(ok());
+    });
+    fixerImpl = ({ worktree }) => {
+      order.push('fixer');
+      return Promise.resolve(changed(worktree));
+    };
+    const env = makeEnv({ shell });
+    env.deps.cfg.target.setupCommand = 'npm run gen';
+    await runIssue(env.deps, env.issue);
+    const worktree = path.join(env.workDir, 'AX1');
+    expect(shell.mock.calls[0]?.[0]).toBe('npm run gen');
+    expect(order.slice(0, 2)).toEqual([`shell:${worktree}`, 'fixer']);
+  });
+
+  it('defers with setup_failed and never starts Tirion when the setup command fails', async () => {
+    const shell = () => Promise.resolve({ code: 2, stdout: 'gen out', stderr: 'gen broke', timedOut: false });
+    const env = makeEnv({ shell });
+    env.deps.cfg.target.setupCommand = 'npm run gen';
+    const outcome = await runIssue(env.deps, env.issue);
+    expect(outcome).toMatchObject({ key: 'AX1', status: 'deferred', reason: 'setup_failed' });
+    expect(env.fixer).not.toHaveBeenCalled();
+    expect(env.ledger.get('AX1')).toMatchObject({ status: 'deferred', reason: 'setup_failed' });
+    const logged = env.events.find((e) => e.event === 'setup_failed');
+    expect(String(logged?.detail?.outputTail)).toContain('gen broke');
+    expect(fs.existsSync(path.join(env.workDir, 'AX1'))).toBe(false);
+  });
+
   it('a clean worktree logs no partial_fix_discarded event', async () => {
     const env = makeEnv();
     await runIssue(env.deps, env.issue);

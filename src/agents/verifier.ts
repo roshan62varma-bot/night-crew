@@ -21,13 +21,13 @@ export interface VerifyResult {
 
 export type ShellRun = (cmd: string, opts: { cwd: string; timeoutMs: number }) => Promise<ExecResult>;
 
-const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
+export const SETUP_TIMEOUT_MS = 10 * 60 * 1000;
 const TEST_TIMEOUT_MS = 15 * 60 * 1000;
 const TAIL_LINES = 40;
 
 const toSlash = (p: string): string => p.replaceAll('\\', '/');
 
-function tail(res: ExecResult): string {
+export function tail(res: ExecResult): string {
   const lines = `${res.stdout}\n${res.stderr}`.split(/\r?\n/);
   while (lines.length > 0 && lines[lines.length - 1]?.trim() === '') lines.pop();
   return lines.slice(-TAIL_LINES).join('\n');

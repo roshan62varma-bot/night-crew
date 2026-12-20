@@ -41,11 +41,9 @@ function formatLine(e: LogEvent): string {
   line += ` **${e.agent ?? ''}** ${e.event}`;
   if (e.issue) line += ` · ${e.issue}`;
   if (e.step) line += ` · ${e.step}`;
-  if (e.detail && Object.keys(e.detail).length > 0) {
-    const detailStr = Object.entries(e.detail)
-      .map(([k, v]) => `${k}=${formatValue(v)}`)
-      .join(', ');
-    line += ` — ${detailStr}`;
+  const entries = Object.entries(e.detail ?? {}).filter(([, v]) => v !== undefined);
+  if (entries.length > 0) {
+    line += ` — ${entries.map(([k, v]) => `${k}=${formatValue(v)}`).join(', ')}`;
   }
   return line;
 }

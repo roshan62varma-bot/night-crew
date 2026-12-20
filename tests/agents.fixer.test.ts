@@ -195,6 +195,33 @@ describe('parseTirionResult', () => {
     expect(parseTirionResult(stdout, '').rateLimited).toBe(false);
   });
 
+  it('does not treat an incomplete run with rate limit wording elsewhere in the JSON as rate limited', () => {
+    const stdout = JSON.stringify({
+      outcome: { status: 'incomplete' },
+      answer: 'Handled the rate limit wording',
+      events: [{ text: 'HTTP 429 rate limit docs' }],
+    });
+    expect(parseTirionResult(stdout, '').rateLimited).toBe(false);
+  });
+
+  it('tests JSON runs against the error text and the last 2000 chars of stderr only', () => {
+    const failed = '{"outcome":{"status":"failed"}';
+    expect(parseTirionResult(`${failed},"error":"429 rate limit"}`, '').rateLimited).toBe(true);
+    expect(parseTirionResult(`${failed}}`, `${'x'.repeat(3000)} rate limit`).rateLimited).toBe(true);
+    expect(parseTirionResult(`${failed}}`, `rate limit ${'x'.repeat(3000)}`).rateLimited).toBe(false);
+  });
+
+  it('uses the incomplete answer as text when final_text is empty', () => {
+    const outcome = { status: 'incomplete', answer: 'check failed elsewhere' };
+    expect(parseTirionResult(JSON.stringify({ outcome, final_text: '' }), '').finalText).toBe(
+      'check failed elsewhere',
+    );
+    expect(parseTirionResult(JSON.stringify({ outcome: { status: 'incomplete' }, answer: 'top' }), '').finalText).toBe(
+      'top',
+    );
+    expect(parseTirionResult(JSON.stringify({ outcome, final_text: 'real' }), '').finalText).toBe('real');
+  });
+
   it('does not match unrelated text', () => {
     expect(parseTirionResult('', 'build failed: 14290 bytes').rateLimited).toBe(false);
     expect(parseTirionResult('', 'syntax error').rateLimited).toBe(false);
@@ -291,6 +318,27 @@ describe('runFixer (fake Tirion through the real Omega runner)', () => {
     const r = await fix('ratelimit').result;
     expect(r.status).toBe('rate_limited');
     expect(r.retryAfterSec).toBe(10203);
+  });
+
+  const incompleteRun = (exitCode: number, edit: boolean): SubagentRun => () => {
+    if (edit) fs.writeFileSync(path.join(worktree, 'src', 'x.ts'), 'export const x = 2;\n');
+    const stdout = JSON.stringify({ outcome: { status: 'incomplete', answer: 'lint failed elsewhere' }, final_text: '' });
+    return Promise.resolve({ exitCode, stdout, stderr: '', timedOut: false, durationMs: 1 });
+  };
+
+  it('incomplete with exit 0 and changed files -> changed, using the answer as summary', async () => {
+    const r = await fix('edit', { run: incompleteRun(0, true) }).result;
+    expect(r).toMatchObject({
+      status: 'changed',
+      outcome: 'incomplete',
+      summary: 'lint failed elsewhere',
+      changedFiles: ['src/x.ts'],
+    });
+  });
+
+  it('incomplete without changed files or with a non-zero exit stays failed', async () => {
+    expect((await fix('edit', { run: incompleteRun(0, false) }).result).status).toBe('failed');
+    expect((await fix('edit', { run: incompleteRun(1, true) }).result).status).toBe('failed');
   });
 
   it('does not expose parent-only env vars to the child', async () => {

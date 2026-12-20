@@ -39,3 +39,4 @@ DONE 09-morning-report
 DONE 09z-review-fixes
 2026-12-19 10:25:49  GREEN + committed 09z-review-fixes
 2026-12-19 10:25:49  ALL BRIEFS GREEN
+2026-12-20 11:15:46  11-run-fixes built by Tirion; build script flagged a generated target file named in the brief as missing (not a deliverable); checked by hand: lint, typecheck, 307 tests, crash test pass

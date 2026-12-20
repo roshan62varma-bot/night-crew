@@ -73,6 +73,7 @@ const RATE_LIMIT_PATTERN = /\b429\b|rate limit|usage limit|limit reached/i;
 
 const SUMMARY_CHARS = 300;
 const STDERR_TAIL_CHARS = 500;
+const STDERR_RATE_LIMIT_CHARS = 2000;
 
 export function tirionArgs(cfg: Config, m: TirionModel): string[] {
   const args = [
@@ -127,10 +128,11 @@ export function tirionProfile(
 }
 
 interface RawTirionResult {
-  outcome?: { status?: unknown };
+  outcome?: { status?: unknown; answer?: unknown };
   final_text?: unknown;
   session_id?: unknown;
   error?: unknown;
+  answer?: unknown;
 }
 
 function parseJsonObject(text: string): RawTirionResult | undefined {
@@ -192,14 +194,24 @@ function parseRetryAfter(text: string): number | undefined {
   return tokens > 0 ? total : undefined;
 }
 
+/** The run's closing text: `final_text`, else the `answer` of an incomplete run, else the error text. */
+function finalTextOf(raw: RawTirionResult): string {
+  if (typeof raw.final_text === 'string' && raw.final_text !== '') return raw.final_text;
+  const answer = raw.outcome?.answer ?? raw.answer;
+  if (typeof answer === 'string' && answer !== '') return answer;
+  return typeof raw.final_text === 'string' ? '' : errorText(raw.error);
+}
+
 export function parseTirionResult(stdout: string, stderr: string): ParsedTirionResult {
-  const combined = `${stdout}\n${stderr}`;
+  let combined = `${stdout}\n${stderr}`;
   const result: ParsedTirionResult = { finalText: '', rateLimited: false };
   const raw = parseJsonObject(stdout);
   if (raw) {
     if (typeof raw.outcome?.status === 'string') result.outcome = raw.outcome.status;
     if (typeof raw.session_id === 'string') result.sessionId = raw.session_id;
-    result.finalText = typeof raw.final_text === 'string' ? raw.final_text : errorText(raw.error);
+    result.finalText = finalTextOf(raw);
+    // Only the run's error and the end of stderr can say it was rate limited; the JSON's other fields are content.
+    combined = `${errorText(raw.error)}\n${stderr.slice(-STDERR_RATE_LIMIT_CHARS)}`;
   } else {
     result.finalText = stderr.slice(-STDERR_TAIL_CHARS);
   }
@@ -230,11 +242,13 @@ export const omegaSubagentRun: SubagentRun = async ({ task, profile, cwd }) => {
 
 type RunOutput = Awaited<ReturnType<SubagentRun>>;
 
+/** `incomplete` is Tirion's own completion check failing; with exit 0 the verifier decides if files changed. */
 function classify(output: RunOutput, parsed: ParsedTirionResult): FixStatus | undefined {
   if (output.timedOut) return 'timed_out';
   if (parsed.rateLimited) return 'rate_limited';
-  if (output.exitCode !== 0 || parsed.outcome !== 'completed') return 'failed';
-  return undefined;
+  if (output.exitCode !== 0) return 'failed';
+  if (parsed.outcome === 'completed' || parsed.outcome === 'incomplete') return undefined;
+  return 'failed';
 }
 
 async function execute(
@@ -269,6 +283,9 @@ async function execute(
   const failure = classify(output, parsed);
   if (failure) return { ...base, status: failure, changedFiles: [] };
   const files = (await changedFiles(o.exec, o.worktree)).filter((f) => f !== TASK_FILE);
+  if (parsed.outcome === 'incomplete' && files.length === 0) {
+    return { ...base, status: 'failed', changedFiles: [] };
+  }
   return { ...base, status: files.length === 0 ? 'no_change' : 'changed', changedFiles: files };
 }
 

@@ -1,0 +1,10 @@
+# Brief 11 — fixes from the official run
+
+Read `AGENTS.md`. Small changes with tests. Found during the official run on diff2html.
+
+1. **Run the target's setup command before Tirion.** diff2html generates `src/diff2html-templates.ts` with `TARGET_SETUP_COMMAND`. The crew ran it only in the verifier, so Tirion's own typecheck in the fresh worktree failed on a file it never touched. Run `cfg.target.setupCommand` (when not blank) in the worktree right after it is prepared and before Tirion starts, with the same timeout the verifier uses. If it fails, the issue is deferred with reason `setup_failed` (log the tail of its output); it is not Tirion's fault. Keep the verifier's run as is.
+2. **False rate-limit detection (`src/agents/fixer.ts`, `parseTirionResult`).** A run that ended `incomplete` was treated as rate limited because `RATE_LIMIT_PATTERN` was tested against the whole stdout JSON. When stdout parses as JSON, test the pattern only against the run's error text (`errorText(raw.error)`) and the last 2000 characters of stderr. When stdout is not JSON, keep testing stdout + stderr as now. Add a test: a result-json with outcome `incomplete`, an `answer`, and the words "rate limit" somewhere else in the JSON is NOT rate limited.
+3. **`incomplete` runs that changed files go to the verifier.** Tirion reports `incomplete` when its own completion check fails (for example a check that fails for reasons outside the issue). If the outcome is `incomplete`, the exit code is 0 and files changed, treat it like `completed`: the verifier's diff limits, tests and the quality gate decide. Use the `incomplete.answer` text as the summary when `final_text` is empty. Other non-completed outcomes stay `failed`.
+4. **`log.md` must not print `undefined`.** Fields whose value is `undefined` are left out of the `log.md` line (e.g. `reason=undefined, pr=undefined`).
+
+The state, checkpoint and ledger formats must not change: a crew started with the old code must resume with the new code. Keep commands short: lint, typecheck and only the test files you touched (`npx.cmd vitest run <files>`), each in the foreground. Do not commit. Do not touch README.md.

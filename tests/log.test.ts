@@ -94,6 +94,22 @@ describe('log', () => {
     expect(line).not.toContain('[object Object]');
   });
 
+  it('leaves undefined detail fields out of the md line', () => {
+    const dir = runsDir();
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: dir, shiftId: shift, shiftDate: date, now, echo });
+    logger.log({ agent, event: 'e', detail: { status: 'merged', reason: undefined, pr: undefined } });
+    logger.log({ agent, event: 'sparse', detail: { reason: undefined } });
+    const first = echo.mock.calls[0]![0] as string;
+    expect(first).toContain('status=merged');
+    expect(first).not.toContain('undefined');
+    const second = echo.mock.calls[1]![0] as string;
+    expect(second).not.toContain('undefined');
+    expect(second).not.toContain(' — ');
+    const md = fs.readFileSync(path.join(dir, date, 'log.md'), 'utf8');
+    expect(md).not.toContain('undefined');
+  });
+
   it('merges handoff detail with from/to', () => {
     const echo = vi.fn();
     const logger = createLogger({ runsDir: runsDir(), shiftId: shift, shiftDate: date, now, echo });
