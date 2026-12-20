@@ -21,9 +21,23 @@ function formatValue(v: unknown): string {
   return typeof v === 'object' && v !== null ? JSON.stringify(v) : String(v);
 }
 
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** Local `YYYY-MM-DD HH:MM:SS`. */
+function localStamp(d: Date): string {
+  const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return `${date} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+/** Offset of the local zone from UTC, like `UTC+05:30`. */
+function utcOffsetLabel(d: Date): string {
+  const minutes = -d.getTimezoneOffset();
+  const abs = Math.abs(minutes);
+  return `UTC${minutes < 0 ? '-' : '+'}${pad2(Math.floor(abs / 60))}:${pad2(abs % 60)}`;
+}
+
 function formatLine(e: LogEvent): string {
-  const d = new Date(e.ts);
-  let line = ` - ${d.toISOString().slice(11, 19)}`;
+  let line = `- ${localStamp(new Date(e.ts))}`;
   line += ` **${e.agent ?? ''}** ${e.event}`;
   if (e.issue) line += ` · ${e.issue}`;
   if (e.step) line += ` · ${e.step}`;
@@ -43,6 +57,9 @@ export function createLogger({ runsDir, shiftId, shiftDate, now = () => new Date
   fs.mkdirSync(dir, { recursive: true });
   const jsonFile = path.join(dir, 'log.jsonl');
   const mdFile = path.join(dir, 'log.md');
+  if (!fs.existsSync(mdFile)) {
+    fs.appendFileSync(mdFile, `Times are local (${utcOffsetLabel(now())}). log.jsonl has UTC.\n`);
+  }
 
   return {
     get dir() { return dir; },
@@ -61,7 +78,7 @@ export function createLogger({ runsDir, shiftId, shiftDate, now = () => new Date
       this.log({
         agent: from,
         event: 'handoff',
-        issue,
+        ...(issue === '' ? {} : { issue }),
         detail: { from, to, ...detail },
       });
     },

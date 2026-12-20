@@ -28,6 +28,10 @@ describe('log', () => {
     expect(line.shift).toBe(shift);
     const md = fs.readFileSync(path.join(logDir, 'log.md'), 'utf8');
     expect(md).toMatch('**scout** foo');
+    const lines = md.trim().split('\n');
+    expect(lines[0]).toMatch(/^Times are local \(UTC[+-]\d{2}:\d{2}\)\. log\.jsonl has UTC\.$/);
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/^- \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \*\*scout\*\* foo$/);
     expect(echo).toHaveBeenCalled();
   });
 
@@ -50,6 +54,24 @@ describe('log', () => {
     expect(last.detail!.to).toBe('verifier');
     expect(last.issue).toBe('ISSUE1');
     expect(last.detail!.step).toBe('done');
+  });
+
+  it('writes the time-zone note once, when log.md is created', () => {
+    const dir = runsDir();
+    createLogger({ runsDir: dir, shiftId: shift, shiftDate: date, now, echo: vi.fn() }).log({ agent, event: 'a' });
+    createLogger({ runsDir: dir, shiftId: shift, shiftDate: date, now, echo: vi.fn() }).log({ agent, event: 'b' });
+    const md = fs.readFileSync(path.join(dir, date, 'log.md'), 'utf8');
+    expect(md.match(/Times are local/g)).toHaveLength(1);
+  });
+
+  it('handoff with an empty issue logs no issue field', () => {
+    const dir = runsDir();
+    const echo = vi.fn();
+    const logger = createLogger({ runsDir: dir, shiftId: shift, shiftDate: date, now, echo });
+    logger.handoff('scout', 'triage', '');
+    const last = JSON.parse(fs.readFileSync(path.join(dir, date, 'log.jsonl'), 'utf8').trim()) as Record<string, unknown>;
+    expect(last).not.toHaveProperty('issue');
+    expect(echo.mock.calls[0]![0]).not.toContain(' · ');
   });
 
   it('prints object and array detail as JSON, not [object Object]', () => {

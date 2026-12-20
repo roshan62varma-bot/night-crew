@@ -2,15 +2,14 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { Llm } from '../src/llm.js';
 import type { LogEvent } from '../src/log.js';
 import { Ledger, type LedgerEntry } from '../src/state/ledger.js';
 import type { ShiftState } from '../src/state/shift.js';
 import { collectReport, readLog, type ReportData } from '../src/report/collect.js';
-import { hhmm, plainReason } from '../src/report/format.js';
+import { factualIntro, headline, hhmm, plainReason } from '../src/report/format.js';
 import { escapeHtml, renderHtml } from '../src/report/html.js';
 import { renderMarkdown } from '../src/report/markdown.js';
-import { inventsNumber, publishReport } from '../src/report/publish.js';
+import { publishReport } from '../src/report/publish.js';
 
 // Local times, so the expected HH:MM text does not depend on the machine's time zone.
 const at = (day: number, h: number, m = 0): Date => new Date(2026, 11, day, h, m);
@@ -179,6 +178,44 @@ describe('report', () => {
       expect(plainReason(undefined)).toBe('no reason was recorded');
       expect(plainReason('custom\n  reason')).toBe('custom reason');
     });
+
+    it('headline says "I fixed no SonarQube issues" when nothing was merged or waits for a human', () => {
+      const d = { ...collect(), merged: [], needsYou: [] };
+      expect(headline(d)).toContain('I fixed no SonarQube issues — 0 merged after passing tests and the quality gate, 0 need you, 1 rejected');
+      expect(headline(d)).not.toContain('I fixed 0');
+    });
+
+    it('headline uses singular "needs" for one pull request', () => {
+      const d = { ...collect(), needsYou: collect().needsYou.slice(0, 1) };
+      expect(headline(d)).toContain('I fixed 2 SonarQube issues — 1 merged after passing tests and the quality gate, 1 needs you');
+    });
+
+    it('factualIntro states only what the data shows', () => {
+      expect(factualIntro(collect(fixtureEvents(), 31))).toBe(
+        'SonarQube open issues went from 40 to 31. The process stopped 1 time and resumed where it left off. ' +
+          '2 pull requests need a human. 2 attempts did not work out; the reasons are under What went wrong.',
+      );
+    });
+
+    it('factualIntro omits the Sonar sentence when a count is unknown and uses singulars', () => {
+      const d = { ...collect(), needsYou: collect().needsYou.slice(0, 1), rejected: [], deferred: collect().deferred };
+      expect(factualIntro(d)).toBe(
+        'The process stopped 1 time and resumed where it left off. 1 pull request needs a human. ' +
+          '1 attempt did not work out; the reasons are under What went wrong.',
+      );
+    });
+
+    it('factualIntro does not claim a resume without a matching one', () => {
+      const d = { ...collect(), resumes: [], crashes: [...collect().crashes, { detectedAt: iso(19, 4, 30), lastHeartbeat: iso(19, 4, 20) }] };
+      expect(factualIntro(d)).toContain('The process stopped 2 times.');
+      expect(factualIntro(d)).not.toContain('resumed');
+    });
+
+    it('factualIntro is empty when nothing applies', () => {
+      const quiet = new Ledger(path.join(dir, 'quiet.json'));
+      const d = collectReport(state({ crashes: [], sonarBefore: undefined }), quiet, []);
+      expect(factualIntro(d)).toBe('');
+    });
   });
 
   describe('markdown', () => {
@@ -265,63 +302,18 @@ describe('report', () => {
   });
 
   describe('publish', () => {
-    const llm = (reply: string | Error): Llm => ({
-      complete: () => (reply instanceof Error ? Promise.reject(reply) : Promise.resolve(reply)),
-    });
-
-    it('uses the LLM intro when it only uses numbers from the data', async () => {
-      const reply = 'Good morning. I fixed 3 issues and 1 merged. A crash and a rate limit slowed things down.';
-      const out = await publishReport(collect(), { llm: llm(reply), reportsDir: path.join(dir, 'reports') });
-      expect(out.intro).toBe(reply);
-      expect(fs.readFileSync(out.mdPath, 'utf8')).toContain(reply);
-      expect(fs.readFileSync(out.htmlPath, 'utf8')).toContain(reply);
-    });
-
-    it('sends the data as JSON and an instruction not to add facts', async () => {
-      const calls: { system: string; user: string }[] = [];
-      const spy: Llm = {
-        complete: (system, user) => {
-          calls.push({ system, user });
-          return Promise.resolve('Good morning.');
-        },
-      };
-      const d = collect();
-      await publishReport(d, { llm: spy, reportsDir: path.join(dir, 'reports') });
-      expect(calls).toHaveLength(1);
-      expect(calls[0]?.user).toBe(JSON.stringify(d));
-      expect(calls[0]?.system).toContain('do not add any fact');
-      expect(calls[0]?.system).toContain('State failures plainly');
-    });
-
-    it('uses the template intro when the LLM throws', async () => {
-      const out = await publishReport(collect(), { llm: llm(new Error('down')), reportsDir: path.join(dir, 'reports') });
-      expect(out.intro).toBe(HEADLINE);
-    });
-
-    it('uses the template intro when the LLM invents a number', async () => {
-      const out = await publishReport(collect(), {
-        llm: llm('Good morning. I fixed 99 issues overnight.'),
-        reportsDir: path.join(dir, 'reports'),
-      });
-      expect(out.intro).toBe(HEADLINE);
-      expect(fs.readFileSync(out.mdPath, 'utf8')).not.toContain('99');
-    });
-
-    it('uses the template intro for an empty reply', async () => {
-      const out = await publishReport(collect(), { llm: llm('   '), reportsDir: path.join(dir, 'reports') });
-      expect(out.intro).toBe(HEADLINE);
-    });
-
-    it('inventsNumber accepts counts and data numbers and rejects others', () => {
-      const d = collect();
-      expect(inventsNumber('2 need you, 1 rejected, 0 other, run took 7.0 h', d)).toBe(false);
-      expect(inventsNumber('There were 250 minutes of silence', d)).toBe(false);
-      expect(inventsNumber('There were 42 fixes', d)).toBe(true);
+    it('uses the factual intro in both files', async () => {
+      const d = collect(fixtureEvents(), 31);
+      const out = await publishReport(d, { reportsDir: path.join(dir, 'reports') });
+      expect(out.intro).toBe(factualIntro(d));
+      expect(out.intro).toContain('SonarQube open issues went from 40 to 31.');
+      expect(fs.readFileSync(out.mdPath, 'utf8')).toContain(out.intro);
+      expect(fs.readFileSync(out.htmlPath, 'utf8')).toContain(out.intro);
     });
 
     it('writes both files atomically under reports/<date>', async () => {
       const reportsDir = path.join(dir, 'reports');
-      const out = await publishReport(collect(), { llm: llm(new Error('x')), reportsDir });
+      const out = await publishReport(collect(), { reportsDir });
       expect(out.mdPath).toBe(path.join(reportsDir, '2026-12-18.md'));
       expect(out.htmlPath).toBe(path.join(reportsDir, '2026-12-18.html'));
       expect(fs.readFileSync(out.mdPath, 'utf8').startsWith(`# ${HEADLINE}`)).toBe(true);
@@ -333,7 +325,6 @@ describe('report', () => {
     it('creates the issue with the dated title and the markdown body', async () => {
       const calls: { title: string; body: string }[] = [];
       const out = await publishReport(collect(), {
-        llm: llm(new Error('x')),
         reportsDir: path.join(dir, 'reports'),
         writeIssue: (title, body) => {
           calls.push({ title, body });
@@ -348,7 +339,6 @@ describe('report', () => {
 
     it('does not throw when the issue cannot be created', async () => {
       const out = await publishReport(collect(), {
-        llm: llm(new Error('x')),
         reportsDir: path.join(dir, 'reports'),
         writeIssue: () => Promise.reject(new Error('gh down')),
       });

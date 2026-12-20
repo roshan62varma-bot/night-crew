@@ -47,14 +47,64 @@ export function fixedCount(d: ReportData): number {
   return d.merged.length + d.needsYou.length;
 }
 
-/** The one-sentence summary; also the fallback intro. */
+/** The one-sentence summary. */
 export function headline(d: ReportData): string {
   const fixed = fixedCount(d);
+  const fixedText = fixed === 0 ? 'no SonarQube issues' : `${fixed} SonarQube ${issueWord(fixed)}`;
+  const needs = d.needsYou.length === 1 ? 'needs' : 'need';
   return (
     `Good morning. Last night (${hhmm(d.startedAt)}–${hhmm(d.endedAt)}, ${d.hours.toFixed(1)} h) ` +
-    `I fixed ${fixed} SonarQube ${issueWord(fixed)} — ${d.merged.length} merged after passing tests and the quality gate, ` +
-    `${d.needsYou.length} need you, ${d.rejected.length} rejected by my own checks.`
+    `I fixed ${fixedText} — ${d.merged.length} merged after passing tests and the quality gate, ` +
+    `${d.needsYou.length} ${needs} you, ${d.rejected.length} rejected by my own checks.`
   );
+}
+
+function times(n: number): string {
+  return n === 1 ? '1 time' : `${n} times`;
+}
+
+/** True when every crash has at least one resume logged between it and the next crash. */
+function allCrashesResumed(d: Pick<ReportData, 'crashes' | 'resumes'>): boolean {
+  return d.crashes.every((crash, i) => {
+    const from = Date.parse(crash.detectedAt);
+    const next = d.crashes[i + 1];
+    const to = next ? Date.parse(next.detectedAt) : Number.POSITIVE_INFINITY;
+    return d.resumes.some((r) => {
+      const at = Date.parse(r.at);
+      return at >= from && at < to;
+    });
+  });
+}
+
+function crashSentence(d: ReportData): string | undefined {
+  if (d.crashes.length === 0) return undefined;
+  const stopped = `The process stopped ${times(d.crashes.length)}`;
+  return allCrashesResumed(d) ? `${stopped} and resumed where it left off.` : `${stopped}.`;
+}
+
+function sonarSentence(d: ReportData): string | undefined {
+  if (d.sonarBefore === undefined || d.sonarAfter === undefined) return undefined;
+  return `SonarQube open issues went from ${d.sonarBefore} to ${d.sonarAfter}.`;
+}
+
+function needsYouSentence(d: ReportData): string | undefined {
+  const n = d.needsYou.length;
+  if (n === 0) return undefined;
+  return n === 1 ? '1 pull request needs a human.' : `${n} pull requests need a human.`;
+}
+
+function failedSentence(d: ReportData): string | undefined {
+  const n = d.rejected.length + d.deferred.length;
+  if (n === 0) return undefined;
+  const attempts = n === 1 ? '1 attempt did' : `${n} attempts did`;
+  return `${attempts} not work out; the reasons are under What went wrong.`;
+}
+
+/** Plain sentences built only from the report data: no adjectives, no praise. '' when none apply. */
+export function factualIntro(d: ReportData): string {
+  return [sonarSentence(d), crashSentence(d), needsYouSentence(d), failedSentence(d)]
+    .filter((s): s is string => s !== undefined)
+    .join(' ');
 }
 
 function stepText(r: ReportData['resumes'][number]): string {

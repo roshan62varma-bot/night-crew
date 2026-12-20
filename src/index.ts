@@ -165,7 +165,7 @@ function buildReporter(o: {
     const sonarAfter = await countAfter(src.sonar);
     const events = readLog(path.join(log.dir, 'log.jsonl'));
     const data = collectReport(final, ledger, events, sonarAfter);
-    const out = await publishReport(data, { llm: src.llm, reportsDir: cfg.paths.reports, writeIssue });
+    const out = await publishReport(data, { reportsDir: cfg.paths.reports, writeIssue });
     log.log({
       agent: 'manager',
       event: 'report_published',
