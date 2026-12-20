@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { loadConfig, type Config } from '../src/config.js';
+import type { Logger } from '../src/log.js';
 import type { Exec, ExecResult } from '../src/ops/exec.js';
 import { awaitGate, verifyLocal, type ShellRun } from '../src/agents/verifier.js';
 import type { TriagedIssue } from '../src/agents/triage.js';
@@ -49,6 +50,8 @@ function run(
 ) {
   return verifyLocal({ exec: numstatExec(rows), shell, worktree: 'wt', issue, cfg });
 }
+
+const fakeLog = (): Logger => ({ dir: 'd', log: vi.fn(), handoff: vi.fn() });
 
 const passingShell = (): ShellRun => vi.fn(() => Promise.resolve(res(0)));
 
@@ -134,6 +137,51 @@ describe('verifyLocal', () => {
     expect(lines).toHaveLength(40);
     expect(lines.at(-1)).toBe('stderr tail');
     expect(lines[0]).toBe('line 62');
+  });
+
+  it('re-runs failing tests once; a pass on the re-run is ok but flaky with the first run tail', async () => {
+    const outputs = [res(1, 'first run failed'), res(0, 'second ok')];
+    const shell: ShellRun = vi.fn(() => Promise.resolve(outputs.shift() ?? res(0)));
+    const log = fakeLog();
+    const r = await verifyLocal({
+      exec: numstatExec([[1, 1, 'src/x.ts']]),
+      shell,
+      worktree: 'wt',
+      issue,
+      cfg: makeCfg(),
+      log,
+    });
+    expect(r).toEqual({
+      ok: true,
+      flaky: true,
+      testOutputTail: 'first run failed',
+      stats: { files: ['src/x.ts'], changedLines: 2 },
+    });
+    expect(shell).toHaveBeenCalledTimes(2);
+    expect(log.log).toHaveBeenCalledWith({
+      agent: 'verifier',
+      event: 'tests_rerun',
+      issue: 'AX1',
+      detail: { passed: true },
+    });
+  });
+
+  it('tests_failed reports the second run tail when the re-run fails too', async () => {
+    const outputs = [res(1, 'first run failed'), res(1, 'second run failed')];
+    const shell: ShellRun = vi.fn(() => Promise.resolve(outputs.shift() ?? res(1)));
+    const log = fakeLog();
+    const r = await verifyLocal({
+      exec: numstatExec([[1, 1, 'src/x.ts']]),
+      shell,
+      worktree: 'wt',
+      issue,
+      cfg: makeCfg(),
+      log,
+    });
+    expect(r).toMatchObject({ ok: false, reason: 'tests_failed', testOutputTail: 'second run failed' });
+    expect(r.flaky).toBeUndefined();
+    expect(shell).toHaveBeenCalledTimes(2);
+    expect(log.log).toHaveBeenCalledWith(expect.objectContaining({ event: 'tests_rerun', detail: { passed: false } }));
   });
 
   it('keeps short output whole', async () => {

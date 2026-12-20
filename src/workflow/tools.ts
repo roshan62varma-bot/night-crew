@@ -175,7 +175,7 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
 
   const verify: StepFn = async (ctx) => {
     const worktree = requireValue(ctx.worktree, 'worktree');
-    const result = await verifyLocal({ exec, shell: deps.shell, worktree, issue: ctx.issue, cfg });
+    const result = await verifyLocal({ exec, shell: deps.shell, worktree, issue: ctx.issue, cfg, log });
     const next = { ...ctx, verify: result };
     return result.ok ? next : settle(next, 'rejected', result.reason ?? 'verify_failed');
   };
@@ -184,6 +184,9 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
     const { issue } = ctx;
     const where = issue.line === undefined ? issue.file : `${issue.file}:${issue.line}`;
     const stats = ctx.verify?.stats;
+    const flaky = ctx.verify?.flaky
+      ? ['', 'The tests failed once and passed when run again, so this PR needs a human look before it merges.']
+      : [];
     return [
       `**Issue:** ${issue.key}`,
       `**Rule:** ${issue.rule}`,
@@ -191,6 +194,7 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
       `**Intent:** ${issue.intent}`,
       `**Tirion summary:** ${ctx.fix?.summary || 'n/a'}`,
       `**Diff:** ${stats ? `${stats.files.join(', ')} (${stats.changedLines} changed lines)` : 'n/a'}`,
+      ...flaky,
       '',
       'Opened by Night Crew. The fix was written by Tirion; this PR merges only if tests and the SonarQube quality gate pass.',
     ].join('\n');
@@ -245,6 +249,7 @@ function createSteps(deps: CrewDeps): Record<StepName, StepSpec> {
   const decide: StepFn = (ctx) => {
     if (ctx.gate === 'ERROR') return needsHuman(ctx, 'quality_gate_failed');
     if (ctx.gate !== 'OK') return needsHuman(ctx, 'gate_timeout');
+    if (ctx.verify?.flaky) return needsHuman(ctx, 'tests_flaky');
     return ctx.issue.autoMergeEligible ? merge(ctx) : needsHuman(ctx, 'rule_needs_review');
   };
 

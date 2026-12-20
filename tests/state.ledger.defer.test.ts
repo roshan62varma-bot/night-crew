@@ -43,6 +43,15 @@ describe('Ledger.defer', () => {
     expect(ledger.defer('K', RATE_LIMITED_REASON).attempts).toBe(0);
   });
 
+  it('clears the reason of an earlier attempt when a new attempt starts, unless it sets one', () => {
+    add(1);
+    ledger.defer('K', RATE_LIMITED_REASON);
+    expect(ledger.transition('K', 'in_progress').reason).toBeUndefined();
+    expect(ledger.transition('K', 'merged').reason).toBeUndefined();
+    ledger.upsert({ key: 'K', rule: 'r', file: 'f', message: 'm', status: 'deferred', attempts: 1, reason: 'old' });
+    expect(ledger.transition('K', 'in_progress', { reason: 'new' }).reason).toBe('new');
+  });
+
   it('refuses an unknown key and a done entry', () => {
     expect(() => ledger.defer('nope', 'x')).toThrow(LedgerTransitionError);
     ledger.upsert({ key: 'K', rule: 'r', file: 'f', message: 'm', status: 'merged', attempts: 1 });

@@ -83,6 +83,8 @@ export class Ledger {
       attempts: to === 'in_progress' ? current.attempts + 1 : (patch.attempts ?? current.attempts),
       updatedAt: this.now().toISOString(),
     };
+    // A new attempt starts without the reason of an earlier one, unless it sets its own.
+    if (to === 'in_progress' && patch.reason === undefined) delete next.reason;
     this.entries[key] = next;
     this.save();
     return next;

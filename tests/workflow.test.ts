@@ -468,6 +468,42 @@ describe.skipIf(!gitReady || !canJunction)('issue workflow', () => {
     expect(stepCount(env.events, 'push_pr')).toBe(0);
   });
 
+  it('tests that only passed on the re-run need you with tests_flaky, even for an auto-merge rule', async () => {
+    const env = makeEnv();
+    let runs = 0;
+    const shell: CrewDeps['shell'] = () => {
+      runs += 1;
+      return Promise.resolve({ code: runs === 1 ? 1 : 0, stdout: 'flaky out', stderr: '', timedOut: false });
+    };
+    const outcome = await runIssue({ ...env.deps, shell }, env.issue);
+    expect(outcome).toMatchObject({ status: 'needs_you', reason: 'tests_flaky' });
+    expect(env.ledger.get('AX1')).toMatchObject({ status: 'needs_you', reason: 'tests_flaky' });
+    expect(env.events.some((e) => e.event === 'tests_rerun' && e.detail?.passed === true)).toBe(true);
+    expect(env.ghCalls.some((c) => c[1] === 'merge')).toBe(false);
+    expect(env.ghCalls.some((c) => c.includes('--add-label'))).toBe(true);
+    const create = env.ghCalls.find((c) => c[1] === 'create');
+    expect(create?.[create.indexOf('--body') + 1]).toContain('The tests failed once and passed when run again');
+  });
+
+  it('a retried issue does not carry the reason of its earlier attempt', async () => {
+    const env = makeEnv();
+    env.ledger.upsert({
+      key: 'AX1',
+      rule: issue.rule,
+      file: issue.file,
+      message: issue.message,
+      status: 'deferred',
+      attempts: 1,
+      reason: 'tirion_rate_limited',
+    });
+    const outcome = await runIssue(env.deps, env.issue);
+    expect(outcome.status).toBe('merged');
+    expect(outcome.reason).toBeUndefined();
+    expect(env.ledger.get('AX1')?.reason).toBeUndefined();
+    const done = env.events.find((e) => e.event === 'issue_done');
+    expect(done?.detail?.reason).toBeUndefined();
+  });
+
   it('gate ERROR needs you and labels the PR', async () => {
     gateStatus = 'ERROR';
     const env = makeEnv();

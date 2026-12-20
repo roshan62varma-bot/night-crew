@@ -18,6 +18,7 @@ const PLAIN_REASONS: Readonly<Record<string, string>> = {
   quality_gate_failed: 'the SonarQube quality gate failed',
   gate_timeout: 'the quality gate had not answered when I stopped waiting',
   rule_needs_review: 'fixes for this rule always need a human look',
+  tests_flaky: 'the tests failed once and passed when run again',
   merge_conflict: 'the pull request has a merge conflict',
   interrupted_before_checkpoint: 'the process stopped before the fix got going',
   tirion_rate_limited: 'Tirion was rate-limited',

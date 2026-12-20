@@ -1,5 +1,6 @@
 import type { Config } from '../config.js';
 import type { Exec, ExecResult } from '../ops/exec.js';
+import type { Logger } from '../log.js';
 import { diffStats } from '../ops/git.js';
 import type { GateStatus } from '../sonar/client.js';
 import { DEFAULT_FORBIDDEN, type TriagedIssue } from './triage.js';
@@ -16,6 +17,8 @@ export interface VerifyResult {
   ok: boolean;
   reason?: VerifyReason;
   testOutputTail?: string;
+  /** The tests failed once and passed when run again: the fix works, but is never merged automatically. */
+  flaky?: boolean;
   stats: { files: string[]; changedLines: number };
 }
 
@@ -49,12 +52,32 @@ function guardReason(
   return undefined;
 }
 
+/** Runs the tests; a failure is re-run once in the same worktree so a flaky test does not reject a good fix. */
+async function runTests(o: {
+  shell: ShellRun;
+  worktree: string;
+  issue: TriagedIssue;
+  testCommand: string;
+  stats: VerifyResult['stats'];
+  log?: Logger;
+}): Promise<VerifyResult> {
+  const opts = { cwd: o.worktree, timeoutMs: TEST_TIMEOUT_MS };
+  const first = await o.shell(o.testCommand, opts);
+  if (first.code === 0) return { ok: true, stats: o.stats };
+  const second = await o.shell(o.testCommand, opts);
+  const passed = second.code === 0;
+  o.log?.log({ agent: 'verifier', event: 'tests_rerun', issue: o.issue.key, detail: { passed } });
+  if (passed) return { ok: true, flaky: true, testOutputTail: tail(first), stats: o.stats };
+  return { ok: false, reason: 'tests_failed', testOutputTail: tail(second), stats: o.stats };
+}
+
 export async function verifyLocal(o: {
   exec: Exec;
   shell: ShellRun;
   worktree: string;
   issue: TriagedIssue;
   cfg: Config;
+  log?: Logger;
 }): Promise<VerifyResult> {
   const stats = await diffStats(o.exec, o.worktree, o.cfg.target.defaultBranch);
   const guard = guardReason(stats, o.issue, o.cfg);
@@ -66,11 +89,7 @@ export async function verifyLocal(o: {
       return { ok: false, reason: 'setup_failed', testOutputTail: tail(setup), stats };
     }
   }
-  const tests = await o.shell(testCommand, { cwd: o.worktree, timeoutMs: TEST_TIMEOUT_MS });
-  if (tests.code !== 0) {
-    return { ok: false, reason: 'tests_failed', testOutputTail: tail(tests), stats };
-  }
-  return { ok: true, stats };
+  return runTests({ shell: o.shell, worktree: o.worktree, issue: o.issue, testCommand, stats, log: o.log });
 }
 
 const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
